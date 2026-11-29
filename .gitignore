@@ -1,0 +1,14 @@
+# Secretos y configuración local
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.vercel/
+
+# Dependencias y build
+node_modules/
+dist/
+
+# Sistema
+.DS_Store
+Thumbs.db
