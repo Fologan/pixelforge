@@ -566,24 +566,24 @@
           <label><span>Capa 4 · Diagonal + refuerzo</span><input id="enableDiagonal" type="checkbox" checked /></label>
         </div>
         <label class="control-row">
-          <span class="range-label">Self weight <output id="selfWeightOut">50%</output></span>
-          <input id="selfWeight" type="range" min="0" max="100" value="50" />
+          <span class="range-label">Self weight <output id="selfWeightOut">60%</output></span>
+          <input id="selfWeight" type="range" min="0" max="100" value="60" />
         </label>
         <label class="control-row">
-          <span class="range-label">Bonus base weight <output id="bonusWeightOut">50%</output></span>
-          <input id="bonusWeight" type="range" min="0" max="100" value="50" />
+          <span class="range-label">Bonus base weight <output id="bonusWeightOut">20%</output></span>
+          <input id="bonusWeight" type="range" min="0" max="100" value="20" />
         </label>
         <label class="control-row">
-          <span class="range-label">Cadena reinforcement <output id="chainWeightOut">100%</output></span>
-          <input id="chainWeight" type="range" min="0" max="100" value="100" />
+          <span class="range-label">Cadena reinforcement <output id="chainWeightOut">5%</output></span>
+          <input id="chainWeight" type="range" min="0" max="100" value="5" />
         </label>
         <label class="control-row">
-          <span class="range-label">Diagonal weight <output id="diagonalWeightOut">0%</output></span>
-          <input id="diagonalWeight" type="range" min="0" max="100" value="0" />
+          <span class="range-label">Diagonal weight <output id="diagonalWeightOut">20%</output></span>
+          <input id="diagonalWeight" type="range" min="0" max="100" value="20" />
         </label>
         <label class="control-row">
-          <span class="range-label">Diagonal reinforcement <output id="diagonalReinforcementOut">37%</output></span>
-          <input id="diagonalReinforcement" type="range" min="0" max="100" value="37" />
+          <span class="range-label">Diagonal reinforcement <output id="diagonalReinforcementOut">5%</output></span>
+          <input id="diagonalReinforcement" type="range" min="0" max="100" value="5" />
         </label>
         <p class="hint">“Render final” respeta los toggles. Las vistas intermedias fuerzan cada etapa para inspeccionar qué aporta al resultado.</p>
       </section>
@@ -621,9 +621,11 @@
     <button id="closeSourcePreview" type="button">Cerrar</button>
   </dialog>
 
+  <script src="core.js"></script>
   <script>
   (() => {
     'use strict';
+    const { clamp, mod, rgbToHex, hexToRgb, rgbToHsl, hslChroma, hslDistance, kMeansHsl } = PixelForgeCore;
 
     const $ = (id) => document.getElementById(id);
     const canvas = $('forgeCanvas');
@@ -667,17 +669,15 @@
         enableCardinal: true,
         enableChain: true,
         enableDiagonal: true,
-        selfWeight: 50,
-        bonusWeight: 50,
-        chainWeight: 100,
-        diagonalWeight: 0,
-        diagonalReinforcement: 37
+        selfWeight: 60,
+        bonusWeight: 20,
+        chainWeight: 5,
+        diagonalWeight: 20,
+        diagonalReinforcement: 5
       },
       stats: {}
     };
 
-    function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
-    function mod(n, m) { return ((n % m) + m) % m; }
     function defaultTransform() { return { x: 0, y: 0, scale: 1, rotation: 0 }; }
     function currentRotation() { return clamp(Number(state.transform.rotation) || 0, -180, 180); }
     function rotationLabel(rotation) {
@@ -713,84 +713,6 @@
         t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
       };
-    }
-
-    function rgbToHex(rgb) {
-      const toHex = (v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0');
-      return '#' + toHex(rgb.r) + toHex(rgb.g) + toHex(rgb.b);
-    }
-
-    function hexToRgb(hex) {
-      let h = String(hex || '').trim().replace('#', '');
-      if (h.length === 3) h = h.split('').map(ch => ch + ch).join('');
-      const n = parseInt(h, 16);
-      if (Number.isNaN(n)) return { r: 0, g: 0, b: 0 };
-      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-    }
-
-    function rgbToHsl(r, g, b) {
-      r /= 255; g /= 255; b /= 255;
-      const max = Math.max(r, g, b), min = Math.min(r, g, b);
-      let h = 0, s = 0;
-      const l = (max + min) / 2;
-      const chroma = max - min;
-      if (chroma > 1e-6) {
-        const d = chroma;
-        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-        switch (max) {
-          case r: h = (g - b) / d + (g < b ? 6 : 0); break;
-          case g: h = (b - r) / d + 2; break;
-          case b: h = (r - g) / d + 4; break;
-        }
-        h *= 60;
-      }
-      const chromaPct = chroma * 100;
-      const softS = Math.min(s * 100, chromaPct * 1.4);
-      return { h: mod(h, 360), s: softS, l: l * 100, c: chromaPct };
-    }
-
-    function hslToRgb(h, s, l) {
-      h = mod(h, 360) / 360;
-      s = clamp(s, 0, 100) / 100;
-      l = clamp(l, 0, 100) / 100;
-      let r, g, b;
-      if (s === 0) {
-        r = g = b = l;
-      } else {
-        const hue2rgb = (p, q, t) => {
-          if (t < 0) t += 1;
-          if (t > 1) t -= 1;
-          if (t < 1 / 6) return p + (q - p) * 6 * t;
-          if (t < 1 / 2) return q;
-          if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
-          return p;
-        };
-        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-        const p = 2 * l - q;
-        r = hue2rgb(p, q, h + 1 / 3);
-        g = hue2rgb(p, q, h);
-        b = hue2rgb(p, q, h - 1 / 3);
-      }
-      return { r: Math.round(r * 255), g: Math.round(g * 255), b: Math.round(b * 255) };
-    }
-
-    function hslChroma(hsl) {
-      if (typeof hsl.c === 'number') return hsl.c;
-      return hsl.s * (1 - Math.abs(hsl.l / 50 - 1));
-    }
-
-    function hslDistance(a, b) {
-      const rawH = Math.abs(a.h - b.h);
-      const dH = Math.min(rawH, 360 - rawH) / 360 * 100;
-      const aChroma = hslChroma(a);
-      const bChroma = hslChroma(b);
-      const avgChroma = (aChroma + bChroma) / 2;
-      const hueWeight = avgChroma < 2 ? 0.035 : avgChroma < 8 ? 0.08 : avgChroma < 18 ? 0.16 : avgChroma < 45 ? 0.35 : 0.68;
-      const lightnessWeight = avgChroma < 8 ? (Math.max(a.l, b.l) >= 80 ? 1.85 : 1.45) : 1;
-      const chromaWeight = avgChroma < 8 ? 1.25 : 1;
-      const dC = aChroma - bChroma;
-      const dL = a.l - b.l;
-      return Math.sqrt(Math.pow(dH * hueWeight, 2) + Math.pow(dC * chromaWeight, 2) + Math.pow(dL * lightnessWeight, 2));
     }
 
     function hueColumn(h) {
@@ -859,17 +781,6 @@
       ];
       for (const [limit, name] of names) if (mod(h, 360) <= limit) return name;
       return 'Rojo';
-    }
-
-    function averageHue(values) {
-      let x = 0, y = 0;
-      values.forEach(v => {
-        const rad = v.h * Math.PI / 180;
-        const weight = Math.max(0.001, hslChroma(v));
-        x += Math.cos(rad) * weight;
-        y += Math.sin(rad) * weight;
-      });
-      return mod(Math.atan2(y, x) * 180 / Math.PI, 360);
     }
 
     function setSourceFromCanvas(canvasLike, name) {
@@ -1131,7 +1042,7 @@
         clusters.forEach(cluster => {
           if (!cluster.count) return;
           const hsl = cluster.hsl;
-          const rgb = hslToRgb(hsl.h, hsl.s, hsl.l);
+          const rgb = cluster.rgb;
           rawTokens.push({
             id: '',
             hex: rgbToHex(rgb),
@@ -1185,42 +1096,6 @@
       if (chroma < 18 || token.hsl.s < 18) return 0;
       const lightFactor = token.hsl.l >= 45 && token.hsl.l <= 88 ? 1 : 0.65;
       return Math.pow(chroma, 1.22) * 2.4 * lightFactor;
-    }
-
-    function kMeansHsl(points, k, iterations) {
-      const sorted = points.slice().sort((a, b) => (a.hsl.l + hslChroma(a.hsl) * 0.15) - (b.hsl.l + hslChroma(b.hsl) * 0.15));
-      let centers = [];
-      for (let i = 0; i < k; i++) {
-        const p = sorted[Math.floor((i + 0.5) * sorted.length / k)] || sorted[0];
-        centers.push({ h: p.hsl.h, s: p.hsl.s, l: p.hsl.l, c: hslChroma(p.hsl) });
-      }
-
-      let assignments = new Array(points.length).fill(0);
-      for (let iter = 0; iter < iterations; iter++) {
-        const buckets = Array.from({ length: k }, () => []);
-        points.forEach((p, idx) => {
-          let best = 0;
-          let bestD = Infinity;
-          centers.forEach((c, ci) => {
-            const d = hslDistance(p.hsl, c);
-            if (d < bestD) { bestD = d; best = ci; }
-          });
-          assignments[idx] = best;
-          buckets[best].push(p);
-        });
-        centers = buckets.map((bucket, ci) => {
-          if (!bucket.length) return centers[ci];
-          const h = averageHue(bucket.map(p => p.hsl));
-          const chroma = bucket.reduce((sum, p) => sum + hslChroma(p.hsl), 0) / bucket.length;
-          const s = bucket.reduce((sum, p) => sum + p.hsl.s, 0) / bucket.length;
-          const l = bucket.reduce((sum, p) => sum + p.hsl.l, 0) / bucket.length;
-          return { h, s, l, c: chroma };
-        });
-      }
-
-      const buckets = Array.from({ length: k }, () => []);
-      points.forEach((p, idx) => buckets[assignments[idx]].push(p));
-      return buckets.map((bucket, ci) => ({ hsl: centers[ci], count: bucket.length })).filter(c => c.count > 0);
     }
 
     function makeToken(hex, id, source) {
@@ -1343,63 +1218,8 @@
       return a.selfToken === b.selfToken ? a.selfToken : null;
     }
 
-    function addVote(votes, tokenId, weight, reason) {
-      if (!tokenId || weight <= 0) return;
-      if (!votes.has(tokenId)) votes.set(tokenId, { token: tokenId, weight: 0, reasons: [] });
-      const v = votes.get(tokenId);
-      v.weight += weight;
-      v.reasons.push({ reason, weight });
-    }
-
     function computeVote(pixel, layers) {
-      const votes = new Map();
-      addVote(votes, pixel.selfToken, state.settings.selfWeight, pixel.overrideColorPixel ? 'Override/SelfToken' : 'SelfToken');
-
-      if (layers.cardinal) {
-        addVote(votes, pixel.bonusTokens.vertical, state.settings.bonusWeight, 'BonusVertical');
-        addVote(votes, pixel.bonusTokens.horizontal, state.settings.bonusWeight, 'BonusHorizontal');
-      }
-
-      if (layers.cardinal && layers.chain) {
-        const up = getPixel(pixel.row - 1, pixel.col);
-        const down = getPixel(pixel.row + 1, pixel.col);
-        const left = getPixel(pixel.row, pixel.col - 1);
-        const right = getPixel(pixel.row, pixel.col + 1);
-        if (pixel.bonusTokens.vertical) {
-          if (up?.bonusVertical && up.bonusTokens.vertical === pixel.bonusTokens.vertical) addVote(votes, pixel.bonusTokens.vertical, state.settings.chainWeight, 'Refuerzo vertical ↑');
-          if (down?.bonusVertical && down.bonusTokens.vertical === pixel.bonusTokens.vertical) addVote(votes, pixel.bonusTokens.vertical, state.settings.chainWeight, 'Refuerzo vertical ↓');
-        }
-        if (pixel.bonusTokens.horizontal) {
-          if (left?.bonusHorizontal && left.bonusTokens.horizontal === pixel.bonusTokens.horizontal) addVote(votes, pixel.bonusTokens.horizontal, state.settings.chainWeight, 'Refuerzo horizontal ←');
-          if (right?.bonusHorizontal && right.bonusTokens.horizontal === pixel.bonusTokens.horizontal) addVote(votes, pixel.bonusTokens.horizontal, state.settings.chainWeight, 'Refuerzo horizontal →');
-        }
-      }
-
-      if (layers.diagonal) {
-        addVote(votes, pixel.bonusTokens.diagDesc, state.settings.diagonalWeight, 'BonusDiagDesc');
-        addVote(votes, pixel.bonusTokens.diagAsc, state.settings.diagonalWeight, 'BonusDiagAsc');
-
-        const nw = getPixel(pixel.row - 1, pixel.col - 1);
-        const se = getPixel(pixel.row + 1, pixel.col + 1);
-        const ne = getPixel(pixel.row - 1, pixel.col + 1);
-        const sw = getPixel(pixel.row + 1, pixel.col - 1);
-        if (pixel.bonusTokens.diagDesc) {
-          if (nw?.bonusDiagonalDescendente && nw.bonusTokens.diagDesc === pixel.bonusTokens.diagDesc) addVote(votes, pixel.bonusTokens.diagDesc, state.settings.diagonalReinforcement, 'Refuerzo diag desc NW');
-          if (se?.bonusDiagonalDescendente && se.bonusTokens.diagDesc === pixel.bonusTokens.diagDesc) addVote(votes, pixel.bonusTokens.diagDesc, state.settings.diagonalReinforcement, 'Refuerzo diag desc SE');
-        }
-        if (pixel.bonusTokens.diagAsc) {
-          if (ne?.bonusDiagonalAscendente && ne.bonusTokens.diagAsc === pixel.bonusTokens.diagAsc) addVote(votes, pixel.bonusTokens.diagAsc, state.settings.diagonalReinforcement, 'Refuerzo diag asc NE');
-          if (sw?.bonusDiagonalAscendente && sw.bonusTokens.diagAsc === pixel.bonusTokens.diagAsc) addVote(votes, pixel.bonusTokens.diagAsc, state.settings.diagonalReinforcement, 'Refuerzo diag asc SW');
-        }
-      }
-
-      const ranked = Array.from(votes.values()).sort((a, b) => b.weight - a.weight || a.token.localeCompare(b.token));
-      if (!ranked.length) return { token: pixel.selfToken, confidence: 0, votes: [] };
-      return {
-        token: ranked[0].token,
-        confidence: clamp(Math.round(ranked[0].weight), 0, 100),
-        votes: ranked
-      };
+      return PixelForgeCore.computeVote(pixel, layers, state.settings, getPixel);
     }
 
     function resultForPixel(pixel) {
