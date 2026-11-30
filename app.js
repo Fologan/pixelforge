@@ -27,6 +27,10 @@
     recon: null,
     palette: { ...Core.DEFAULT_PALETTE, predefinedTokens: [], recommendedTokens: [], manualTokens: [], removedByUser: [], familyLimits: {}, families: [] },
     levels: { ...Core.DEFAULT_LEVELS },
+    // Ajustes de color de cada modo de niveles ('image' y 'palette'): niveles, cantidad de
+    // colores y límites por familia. Los del modo activo son state.levels,
+    // state.palette.compressionAggression y state.palette.familyLimits.
+    colorModes: null,
     match: null,
     settings: { ...Core.DEFAULT_SETTINGS },
     overrides: new Map(),
@@ -252,7 +256,9 @@
     state.selected = null;
     state.palette.manualTokens = [];
     state.palette.removedByUser = [];
-    state.palette.familyLimits = {};
+    // Los límites por familia dependen de la imagen: se vacían en los dos modos.
+    Object.values(state.colorModes).forEach(m => { m.familyLimits = {}; });
+    state.palette.familyLimits = state.colorModes[state.levels.target].familyLimits;
     state.token = null;
     if (state.tool === 'frame') {
       view.removeEventListener('wheel', onWheel);
@@ -797,6 +803,47 @@
     document.querySelectorAll('#levelsTarget [data-target]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.target === target)));
   }
 
+  // Cada modo de niveles guarda sus propios ajustes: cambiar de modo no borra los del otro.
+  // Niveles y cantidad se recuerdan entre visitas; los límites por familia, no (dependen de
+  // la imagen).
+  const COLOR_MODES_KEY = 'pixelforge.colores';
+  const freshColorMode = () => ({ black: Core.DEFAULT_LEVELS.black, white: Core.DEFAULT_LEVELS.white, compression: Core.DEFAULT_PALETTE.compressionAggression, familyLimits: {} });
+
+  function stashColorMode() {
+    const m = state.colorModes[state.levels.target];
+    Object.assign(m, { black: state.levels.black, white: state.levels.white, compression: state.palette.compressionAggression, familyLimits: state.palette.familyLimits });
+  }
+
+  function useColorMode(target) {
+    const m = state.colorModes[target];
+    state.levels = { black: m.black, white: m.white, target };
+    state.palette.compressionAggression = m.compression;
+    state.palette.familyLimits = m.familyLimits;
+  }
+
+  function saveColorModes() {
+    stashColorMode();
+    const plain = (m) => ({ black: m.black, white: m.white, compression: m.compression });
+    try {
+      localStorage.setItem(COLOR_MODES_KEY, JSON.stringify({ target: state.levels.target, image: plain(state.colorModes.image), palette: plain(state.colorModes.palette) }));
+    } catch { /* sin almacenamiento: los ajustes duran lo que dure la pestaña */ }
+  }
+
+  function loadColorModes() {
+    state.colorModes = { image: freshColorMode(), palette: freshColorMode() };
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(COLOR_MODES_KEY)); } catch { /* nada guardado */ }
+    const num = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v) : null;
+    for (const key of ['image', 'palette']) {
+      const s = saved && saved[key];
+      if (!s) continue;
+      const black = num(s.black, 0, 254), white = num(s.white, 1, 255), compression = num(s.compression, 0, 100);
+      if (black !== null && white !== null && black < white) Object.assign(state.colorModes[key], { black, white });
+      if (compression !== null) state.colorModes[key].compression = compression;
+    }
+    useColorMode(saved && saved.target === 'palette' ? 'palette' : 'image');
+  }
+
   function refreshCell() {
     const sec = $('cellSec');
     const p = state.selected && state.recon ? pixelAt(...state.selected.split(',').map(Number)) : null;
@@ -1237,6 +1284,7 @@
     let amountFrame = 0;
     $('amount').addEventListener('input', (event) => {
       state.palette.compressionAggression = 100 - Number(event.target.value);
+      saveColorModes();
       cancelAnimationFrame(amountFrame);
       amountFrame = requestAnimationFrame(paletteChanged);
     });
@@ -1253,6 +1301,7 @@
       if (which === 'black') state.levels.black = Math.min(v, state.levels.white - 1);
       else state.levels.white = Math.max(v, state.levels.black + 1);
       refreshLevels();
+      saveColorModes();
       cancelAnimationFrame(amountFrame);
       amountFrame = requestAnimationFrame(paletteChanged);
     };
@@ -1261,12 +1310,15 @@
     $('levelsTarget').addEventListener('click', (event) => {
       const b = event.target.closest('[data-target]');
       if (!b || b.dataset.target === state.levels.target) return;
-      state.levels.target = b.dataset.target;
+      stashColorMode();
+      useColorMode(b.dataset.target);
+      saveColorModes();
       refreshLevels();
       paletteChanged();
     });
     $('levelsReset').addEventListener('click', () => {
-      state.levels = { ...Core.DEFAULT_LEVELS, target: state.levels.target };
+      Object.assign(state.levels, { black: Core.DEFAULT_LEVELS.black, white: Core.DEFAULT_LEVELS.white });
+      saveColorModes();
       refreshLevels();
       paletteChanged();
     });
@@ -1370,6 +1422,7 @@
     new ResizeObserver(() => layout()).observe($('viewport'));
   }
 
+  loadColorModes();
   drawWordmark();
   bind();
   refresh();

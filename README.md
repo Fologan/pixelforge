@@ -45,7 +45,8 @@ original ayudan a revisar.
 Colores: los niveles (punto negro y punto blanco) igualan los casi negros y los casi blancos y
 suben el contraste; se aplican a la imagen, antes de sacar la paleta, o a la paleta ya
 sacada. La paleta se muestra en tiras por familia (negros, blancos, grises y cada tono), y
-el slider de cada tira reduce sus colores fundiendo los más parecidos.
+el slider de cada tira reduce sus colores fundiendo los más parecidos. Imagen y paleta guardan
+cada una sus niveles y su cantidad de colores, y la app los recuerda entre visitas.
 
 En «Avanzado» están las capas, las guardas, los pesos y la
 repetición del proceso paso a paso. Se exporta en PNG (tamaño nativo o ampliado), SVG, JSON
