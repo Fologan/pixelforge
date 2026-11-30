@@ -1,0 +1,6 @@
+.reference
+bench
+test
+*.md
+native
+.github

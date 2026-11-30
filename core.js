@@ -103,12 +103,31 @@ const PixelForgeCore = (() => {
 
     const buckets = Array.from({ length: k }, () => []);
     points.forEach((p, idx) => buckets[assignments[idx]].push(p));
-    const meanRgb = (bucket) => ({
-      r: bucket.reduce((sum, p) => sum + p.rgb.r, 0) / bucket.length,
-      g: bucket.reduce((sum, p) => sum + p.rgb.g, 0) / bucket.length,
-      b: bucket.reduce((sum, p) => sum + p.rgb.b, 0) / bucket.length
+    return buckets.filter(bucket => bucket.length).map(bucket => {
+      const rgb = densestRgb(bucket);
+      return { hsl: rgbToHsl(rgb.r, rgb.g, rgb.b), rgb, count: bucket.length };
     });
-    return buckets.map((bucket, ci) => ({ hsl: centers[ci], rgb: meanRgb(bucket), count: bucket.length })).filter(c => c.count > 0);
+  }
+
+  function meanRgb(points) {
+    const sum = points.reduce((acc, p) => ({ r: acc.r + p.rgb.r, g: acc.g + p.rgb.g, b: acc.b + p.rgb.b }), { r: 0, g: 0, b: 0 });
+    return { r: sum.r / points.length, g: sum.g / points.length, b: sum.b / points.length };
+  }
+
+  // Color del token: el color con más muestras del cluster a ≤ 4 por canal (la media de esas
+  // muestras), no la media del cluster, que mezcla los colores reales con los de borde.
+  // Si ningún color se repite, la media. Con más de 400 muestras compara una de cada `step`.
+  function densestRgb(bucket) {
+    const step = Math.max(1, Math.floor(bucket.length / 400));
+    const near = (a, b) => Math.abs(a.r - b.r) <= 4 && Math.abs(a.g - b.g) <= 4 && Math.abs(a.b - b.b) <= 4;
+    let densest = null;
+    let densestCount = 1;
+    for (let i = 0; i < bucket.length; i += step) {
+      let count = 0;
+      for (let j = 0; j < bucket.length; j += step) if (near(bucket[i].rgb, bucket[j].rgb)) count++;
+      if (count > densestCount) { densestCount = count; densest = bucket[i].rgb; }
+    }
+    return meanRgb(densest ? bucket.filter(p => near(p.rgb, densest)) : bucket);
   }
 
   function addVote(votes, tokenId, weight, reason) {
@@ -119,7 +138,40 @@ const PixelForgeCore = (() => {
     v.reasons.push({ reason, weight });
   }
 
-  function computeVote(pixel, layers, settings, getPixel) {
+  // Vecinos en orden circular: NW, N, NE, E, SE, S, SW, W.
+  const RING = [[-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1]];
+  // Umbrales de contraste entre tokens, en unidades de hslDistance. Sin calibrar con benchmark.
+  const ACCENT_STRONG = 16;
+  const ACCENT_BLEND = 8;
+
+  // Cuántos grupos conectados forma un token en el anillo de 8 vecinos.
+  function ringGroups(ring, token) {
+    const has = ring.map(t => t === token);
+    // Dos cardinales contiguos se tocan en diagonal aunque la esquina entre ellos sea de otro token.
+    for (let i = 0; i < 8; i += 2) {
+      if (!has[i] && has[(i + 7) % 8] && has[(i + 1) % 8]) has[i] = true;
+    }
+    let groups = 0;
+    for (let i = 0; i < 8; i++) if (has[i] && !has[(i + 7) % 8]) groups++;
+    return groups || (has[0] ? 1 : 0);
+  }
+
+  // Decide si una guarda impide que el pixel abandone su SelfToken por el token ganador.
+  // Solo lee SelfTokens públicos de los vecinos, igual que el resto del voto.
+  function guardFor(pixel, winner, settings, getPixel, tokenDistance) {
+    const ring = RING.map(([dr, dc]) => getPixel(pixel.row + dr, pixel.col + dc)?.selfToken ?? null);
+    // Línea: si el propio token aparece en dos grupos separados, este pixel es el puente que los une.
+    if (settings.enableTopologyGuard && ringGroups(ring, pixel.selfToken) > 1) return 'línea';
+    if (settings.enableAccentGuard) {
+      const cardinals = [ring[1], ring[3], ring[5], ring[7]].filter(Boolean);
+      const minContrast = (token) => Math.min(...cardinals.map(t => tokenDistance(token, t)));
+      // Acento: contrasta fuerte con todos sus vecinos y el ganador lo fundiría con alguno.
+      if (cardinals.length && minContrast(pixel.selfToken) > ACCENT_STRONG && minContrast(winner) < ACCENT_BLEND) return 'acento';
+    }
+    return null;
+  }
+
+  function computeVote(pixel, layers, settings, getPixel, tokenDistance) {
     const votes = new Map();
     addVote(votes, pixel.selfToken, settings.selfWeight, pixel.overrideColorPixel ? 'Override/SelfToken' : 'SelfToken');
 
@@ -164,16 +216,393 @@ const PixelForgeCore = (() => {
     const isSelf = (v) => (v.token === pixel.selfToken ? 1 : 0);
     const ranked = Array.from(votes.values()).sort((a, b) => b.weight - a.weight || isSelf(b) - isSelf(a) || a.token.localeCompare(b.token));
     if (!ranked.length) return { token: pixel.selfToken, confidence: 0, votes: [] };
-    // Apoyo neto: peso del ganador menos el peso de los tokens que votaron en contra.
-    const opposingWeight = ranked.slice(1).reduce((sum, v) => sum + v.weight, 0);
+    const guard = ranked[0].token === pixel.selfToken ? null : guardFor(pixel, ranked[0].token, settings, getPixel, tokenDistance);
+    const token = guard ? pixel.selfToken : ranked[0].token;
+    // Apoyo neto: peso del token elegido menos el peso de los tokens que votaron en contra.
+    const totalWeight = ranked.reduce((sum, v) => sum + v.weight, 0);
+    const ownWeight = votes.get(token)?.weight || 0;
     return {
-      token: ranked[0].token,
-      confidence: clamp(Math.round(ranked[0].weight - opposingWeight), 0, 100),
-      votes: ranked
+      token,
+      confidence: clamp(Math.round(2 * ownWeight - totalWeight), 0, 100),
+      votes: ranked,
+      guard
     };
   }
 
-  return { clamp, mod, rgbToHex, hexToRgb, rgbToHsl, hslChroma, hslDistance, kMeansHsl, computeVote };
+  // Colores de las celdas de una reconstrucción RGBA (cols × rows), sobre blanco: son los
+  // ColorPromedioPixel con los que trabajan la paleta y el voto.
+  function cellColors(rgba) {
+    const colors = [];
+    for (let i = 0; i < rgba.length; i += 4) {
+      const a = rgba[i + 3] / 255;
+      colors.push({ r: rgba[i] * a + 255 * (1 - a), g: rgba[i + 1] * a + 255 * (1 - a), b: rgba[i + 2] * a + 255 * (1 - a) });
+    }
+    return colors;
+  }
+
+  // Detección y reconstrucción de la app, en worker.js o en el hilo principal. `grid` es
+  // PixelForgeGrid e image = { data, width, height }. Sin `cols` detecta el grid y reconstruye
+  // con lo detectado; si la detección falla, reconstruye con `fallback` y devuelve el error.
+  function detectAndReconstruct(grid, { image, cols, rows, cutsX = null, cutsY = null, fallback }) {
+    const result = {};
+    if (!cols) {
+      try {
+        const d = grid.detectGrid(image.data, image.width, image.height);
+        result.detection = { cols: d.cols, rows: d.rows, stepX: d.stepX, stepY: d.stepY, confidence: d.confidence, cutsX: d.cutsX || null, cutsY: d.cutsY || null };
+        ({ cols, rows, cutsX, cutsY } = result.detection);
+      } catch (error) {
+        result.detectError = error.message;
+        ({ cols, rows } = fallback);
+      }
+    }
+    try {
+      const { rgba, support } = grid.reconstruct(image.data, image.width, image.height, cols, rows, { cutsX, cutsY });
+      result.recon = { cols, rows, cutsX, cutsY, rgba, support };
+    } catch (error) {
+      result.reconError = error.message;
+    }
+    return result;
+  }
+
+  // Arte final: el color del FinalToken de cada celda con el alfa de la reconstrucción.
+  function artRgba(grid, tokens, rgba) {
+    const colorOf = new Map(tokens.map(t => [t.id, hexToRgb(t.hex)]));
+    const out = new Uint8ClampedArray(grid.length * 4);
+    grid.forEach((pixel, i) => {
+      const c = colorOf.get(pixel.finalToken);
+      out.set([c.r, c.g, c.b, rgba ? rgba[i * 4 + 3] : 255], i * 4);
+    });
+    return out;
+  }
+
+  // ---- Paleta ----
+  const GRANULARITY = { Suave: 30, Medio: 20, Estricto: 10, Brutal: 5 };
+
+  function hueColumn(h, granularity) {
+    const columnSize = GRANULARITY[granularity] || 20;
+    return Math.floor(mod(h + columnSize / 2, 360) / columnSize);
+  }
+
+  function isLowChroma(hsl) {
+    return hslChroma(hsl) < 8;
+  }
+
+  function lowChromaLightnessBand(hsl) {
+    if (hsl.l >= 95) return '95-100';
+    if (hsl.l >= 90) return '90-95';
+    if (hsl.l >= 80) return '80-90';
+    if (hsl.l >= 65) return '65-80';
+    if (hsl.l >= 45) return '45-65';
+    if (hsl.l >= 30) return '30-45';
+    if (hsl.l >= 18) return '18-30';
+    if (hsl.l >= 10) return '10-18';
+    if (hsl.l >= 5) return '5-10';
+    return '0-5';
+  }
+
+  function lowChromaFlavor(hsl) {
+    if (hslChroma(hsl) < 0.25) return 'neutro';
+    const h = mod(hsl.h, 360);
+    if (h < 70 || h >= 330) return 'calido';
+    if (h < 165) return 'verdoso';
+    if (h < 255) return 'frio';
+    if (h < 330) return 'violeta';
+    return 'calido';
+  }
+
+  function lowChromaBaseName(hsl) {
+    if (hsl.l >= 90) return 'Blanco';
+    if (hsl.l >= 65) return 'GrisClaro';
+    if (hsl.l >= 45) return 'Gris';
+    if (hsl.l >= 18) return 'GrisOscuro';
+    if (hsl.l >= 5) return 'NegroSuave';
+    return 'Negro';
+  }
+
+  function lowChromaFlavorName(hsl) {
+    const flavor = lowChromaFlavor(hsl);
+    if (flavor === 'calido') return 'Calido';
+    if (flavor === 'verdoso') return 'Verdoso';
+    if (flavor === 'frio') return 'Frio';
+    if (flavor === 'violeta') return 'Violeta';
+    return 'Neutro';
+  }
+
+  function paletteColumn(hsl, granularity) {
+    return isLowChroma(hsl) ? `lowchroma:${lowChromaLightnessBand(hsl)}:${lowChromaFlavor(hsl)}` : hueColumn(hsl.h, granularity);
+  }
+
+  function hueName(h) {
+    const names = [
+      [15, 'Rojo'], [45, 'Naranja'], [70, 'Oro'], [105, 'Lima'], [145, 'Verde'],
+      [175, 'Menta'], [205, 'Cyan'], [235, 'Azul'], [265, 'Indigo'], [295, 'Violeta'],
+      [325, 'Magenta'], [360, 'Rosa']
+    ];
+    for (const [limit, name] of names) if (mod(h, 360) <= limit) return name;
+    return 'Rojo';
+  }
+
+  function paletteHueName(hsl) {
+    return isLowChroma(hsl) ? lowChromaBaseName(hsl) + lowChromaFlavorName(hsl) : hueName(hsl.h);
+  }
+
+  function vividTokenBonus(token) {
+    const chroma = hslChroma(token.hsl);
+    if (chroma < 18 || token.hsl.s < 18) return 0;
+    const lightFactor = token.hsl.l >= 45 && token.hsl.l <= 88 ? 1 : 0.65;
+    return Math.pow(chroma, 1.22) * 2.4 * lightFactor;
+  }
+
+  function tokenPriority(token) {
+    const lowChromaToken = String(token.hueColumn).startsWith('lowchroma:');
+    if (!lowChromaToken) return token.count + vividTokenBonus(token);
+    const lightBoost = token.hsl.l >= 90 ? 2.2 : token.hsl.l >= 65 ? 1.6 : token.hsl.l <= 18 ? 2.1 : token.hsl.l <= 30 ? 1.7 : 1.25;
+    return token.count * lightBoost;
+  }
+
+  function makeToken(hex, id, source, granularity) {
+    const rgb = hexToRgb(hex);
+    const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+    return {
+      id,
+      hex: rgbToHex(rgb),
+      hsl,
+      hueColumn: paletteColumn(hsl, granularity),
+      lightnessRow: Math.floor(hsl.l / 10),
+      visibleToUser: true,
+      count: 0,
+      source: source || 'manual'
+    };
+  }
+
+  function dedupeTokens(tokens) {
+    const seen = new Set();
+    const out = [];
+    tokens.forEach(token => {
+      const key = token.id + token.hex;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(token);
+    });
+    return out;
+  }
+
+  // Paleta automática: columnas de tono (o bandas de luz para los grises), k-means HSL
+  // por columna y recorte por prioridad. palette = { hueGranularity, compressionAggression,
+  // manualTokens, removedByUser }. Devuelve los tokens predefinidos y los recomendados.
+  function paletteFromColors(sampleColors, palette) {
+    const granularity = palette.hueGranularity;
+    const groups = new Map();
+    sampleColors.forEach(rgb => {
+      const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+      const col = paletteColumn(hsl, granularity);
+      if (!groups.has(col)) groups.set(col, []);
+      groups.get(col).push({ rgb, hsl });
+    });
+
+    const total = sampleColors.length || 1;
+    const aggression = palette.compressionAggression;
+    const desired = clamp(Math.round(58 - aggression * 0.45), 8, 54);
+    const rawTokens = [];
+
+    for (const [col, points] of groups.entries()) {
+      if (!points.length) continue;
+      const lowChromaGroup = String(col).startsWith('lowchroma:');
+      let k = Math.max(1, Math.round(desired * points.length / total));
+      if (points.length > total * 0.18) k += 1;
+      if (lowChromaGroup) k += String(col).includes('90-') || String(col).includes('95-') ? 2 : 1;
+      if (points.length < 18) k = 1;
+      k = clamp(k, 1, Math.min(lowChromaGroup ? 10 : 7, points.length));
+      const clusters = kMeansHsl(points, k, 9);
+      clusters.forEach(cluster => {
+        if (!cluster.count) return;
+        const hsl = cluster.hsl;
+        rawTokens.push({
+          id: '',
+          hex: rgbToHex(cluster.rgb),
+          hsl,
+          hueColumn: col,
+          lightnessRow: Math.floor(hsl.l / 10),
+          visibleToUser: true,
+          count: cluster.count,
+          source: 'auto'
+        });
+      });
+    }
+
+    rawTokens.sort((a, b) => tokenPriority(b) - tokenPriority(a) || hslDistance(a.hsl, { h: 0, s: 0, l: 0 }) - hslDistance(b.hsl, { h: 0, s: 0, l: 0 }));
+    const chosen = rawTokens.slice(0, Math.min(desired, rawTokens.length));
+    chosen.sort((a, b) => a.hsl.h - b.hsl.h || a.hsl.l - b.hsl.l);
+
+    chosen.forEach((token, i) => {
+      const shortHex = token.hex.replace('#', '').slice(0, 4).toUpperCase();
+      token.id = `Pal${paletteHueName(token.hsl)}${String(i + 1).padStart(2, '0')}_${shortHex}`;
+    });
+
+    const manualTokens = palette.manualTokens || [];
+    const removedByUser = palette.removedByUser || [];
+    const removedFiltered = chosen.filter(token => !removedByUser.some(removed => hslDistance(token.hsl, removed.hsl) < 7.5));
+    let recommendedTokens = dedupeTokens(removedFiltered.concat(manualTokens));
+    if (!recommendedTokens.length) {
+      const fallback = makeToken('#000000', 'PalNegro01', 'auto', granularity);
+      const fallback2 = makeToken('#ffffff', 'PalBlanco01', 'auto', granularity);
+      recommendedTokens = [fallback, fallback2].concat(manualTokens);
+    }
+    return { predefinedTokens: chosen, recommendedTokens };
+  }
+
+  // OKLab (Björn Ottosson, 2020): distancias euclídeas que siguen la percepción del color.
+  function rgbToOklab(rgb) {
+    const linear = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    const r = linear(rgb.r), g = linear(rgb.g), b = linear(rgb.b);
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [
+      0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    ];
+  }
+
+  const tokenLab = new WeakMap();
+  function labOf(token) {
+    if (!tokenLab.has(token)) tokenLab.set(token, rgbToOklab(hexToRgb(token.hex)));
+    return tokenLab.get(token);
+  }
+
+  // Distancia entre un color y un token en OKLab, en centésimas (≈ 1 es apenas visible).
+  function tokenDistanceOklab(rgb, token) {
+    const a = rgbToOklab(rgb), b = labOf(token);
+    return 100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  }
+
+  // SelfToken: el token más cercano en OKLab; en empate exacto, el id menor. Los tokens se
+  // nombran, agrupan y muestran en HSL; solo esta clasificación mide en OKLab.
+  function closestToken(tokens, rgb) {
+    const lab = rgbToOklab(rgb);
+    let best = tokens[0];
+    let bestD = Infinity;
+    tokens.forEach(token => {
+      const t = labOf(token);
+      const d = (lab[0] - t[0]) ** 2 + (lab[1] - t[1]) ** 2 + (lab[2] - t[2]) ** 2;
+      if (d < bestD || (Math.abs(d - bestD) < 1e-12 && token.id < best.id)) {
+        best = token;
+        bestD = d;
+      }
+    });
+    return best;
+  }
+
+  function sharedSelfToken(a, b) {
+    if (!a || !b) return null;
+    return a.selfToken === b.selfToken ? a.selfToken : null;
+  }
+
+  // SelfToken → BonusTokens → votos por capa, desde los ColorPromedioPixel (fila a fila).
+  // Cambiar la paleta o los pesos no requiere volver a muestrear. overrides: Map
+  // 'fila,col' → hex. Devuelve la lista de pixeles.
+  // `locked` (opcional): claves "fila,col" de celdas protegidas. Su resultado final es su
+  // SelfToken, sin capas de voto; siguen aportando su SelfToken a los vecinos.
+  function voteGrid(colors, rows, cols, { overrides, tokens, settings, locked }) {
+    const byId = new Map(tokens.map(t => [t.id, t]));
+    const grid = [];
+    const getPixel = (row, col) => (row < 0 || col < 0 || row >= rows || col >= cols ? null : grid[row * cols + col] || null);
+    const tokenDistance = (a, b) => hslDistance(byId.get(a).hsl, byId.get(b).hsl);
+
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const id = 'Pix' + String(row * cols + col + 1).padStart(3, '0');
+        const avg = colors[row * cols + col];
+        const overrideColorPixel = (overrides && overrides.get(row + ',' + col)) || null;
+        const source = overrideColorPixel ? hexToRgb(overrideColorPixel) : avg;
+        const selfToken = closestToken(tokens, source);
+        grid.push({
+          id,
+          row,
+          col,
+          colorPromedioPixel: avg,
+          overrideColorPixel,
+          selfToken: selfToken.id,
+          bonusVertical: false,
+          bonusHorizontal: false,
+          bonusDiagonalDescendente: false,
+          bonusDiagonalAscendente: false,
+          bonusTokens: { vertical: null, horizontal: null, diagDesc: null, diagAsc: null },
+          confidence: 0,
+          finalToken: selfToken.id,
+          results: {}
+        });
+      }
+    }
+
+    for (const pixel of grid) {
+      const r = pixel.row;
+      const c = pixel.col;
+      const vertical = sharedSelfToken(getPixel(r - 1, c), getPixel(r + 1, c));
+      const horizontal = sharedSelfToken(getPixel(r, c - 1), getPixel(r, c + 1));
+      const diagDesc = sharedSelfToken(getPixel(r - 1, c - 1), getPixel(r + 1, c + 1));
+      const diagAsc = sharedSelfToken(getPixel(r - 1, c + 1), getPixel(r + 1, c - 1));
+      pixel.bonusTokens = { vertical, horizontal, diagDesc, diagAsc };
+      pixel.bonusVertical = Boolean(vertical);
+      pixel.bonusHorizontal = Boolean(horizontal);
+      pixel.bonusDiagonalDescendente = Boolean(diagDesc);
+      pixel.bonusDiagonalAscendente = Boolean(diagAsc);
+    }
+
+    const vote = (pixel, layers) => computeVote(pixel, layers, settings, getPixel, tokenDistance);
+    for (const pixel of grid) {
+      pixel.results.self = vote(pixel, { cardinal: false, chain: false, diagonal: false, respectToggles: false });
+      pixel.results.bonuses = vote(pixel, { cardinal: true, chain: false, diagonal: false, respectToggles: false });
+      pixel.results.chains = vote(pixel, { cardinal: true, chain: true, diagonal: false, respectToggles: false });
+      pixel.results.diagonals = vote(pixel, { cardinal: true, chain: true, diagonal: true, respectToggles: false });
+      pixel.results.final = locked && locked.has(pixel.row + ',' + pixel.col) ? pixel.results.self : vote(pixel, {
+        cardinal: settings.enableCardinal,
+        chain: settings.enableCardinal && settings.enableChain,
+        diagonal: settings.enableDiagonal,
+        respectToggles: true
+      });
+      pixel.finalToken = pixel.results.final.token;
+      pixel.confidence = pixel.results.final.confidence;
+    }
+    return grid;
+  }
+
+  // Lee una paleta .gpl (GIMP: "R G B nombre" por línea) o cualquier texto con colores
+  // #rrggbb / rrggbb (.hex, .txt, JSON). Devuelve hex en minúsculas, sin repetir.
+  function parsePaletteText(text) {
+    const hexes = [];
+    if (/^GIMP Palette/.test(text)) {
+      text.split(/\r?\n/).forEach(line => {
+        const m = line.match(/^\s*(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})/);
+        if (m) hexes.push('#' + m.slice(1, 4).map(v => Math.min(255, Number(v)).toString(16).padStart(2, '0')).join(''));
+      });
+    } else {
+      (text.match(/(?<![0-9a-f])#?[0-9a-f]{6}(?![0-9a-f])/gi) || []).forEach(v => hexes.push('#' + v.replace('#', '').toLowerCase()));
+    }
+    return [...new Set(hexes)].slice(0, 256);
+  }
+
+  // Valores por defecto de la app (pesos de pixel-forge-spec.md, sección 6).
+  const DEFAULT_PALETTE = { hueGranularity: 'Brutal', compressionAggression: 66 };
+  const DEFAULT_SETTINGS = {
+    enableCardinal: true,
+    enableChain: true,
+    enableDiagonal: true,
+    enableTopologyGuard: true,
+    enableAccentGuard: true,
+    selfWeight: 60,
+    bonusWeight: 20,
+    chainWeight: 5,
+    diagonalWeight: 20,
+    diagonalReinforcement: 5
+  };
+
+  return {
+    clamp, mod, rgbToHex, hexToRgb, rgbToHsl, rgbToOklab, hslChroma, hslDistance, kMeansHsl, computeVote,
+    cellColors, artRgba, detectAndReconstruct, paletteColumn, makeToken, paletteFromColors, closestToken, tokenDistanceOklab,
+    voteGrid, parsePaletteText, DEFAULT_PALETTE, DEFAULT_SETTINGS
+  };
 })();
 
 if (typeof module !== 'undefined') module.exports = PixelForgeCore;

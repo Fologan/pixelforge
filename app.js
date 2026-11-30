@@ -1,0 +1,1307 @@
+// Interfaz de Pixel Forge. Solo orquesta: la lógica pura está en core.js y grid.js.
+(() => {
+  'use strict';
+  const Core = PixelForgeCore;
+  const $ = (id) => document.getElementById(id);
+
+  const STEPS = [
+    ['average', 'Color'], ['self', 'Propio'], ['bonuses', '+ Bonus'],
+    ['chains', '+ Cadena'], ['diagonals', '+ Diagonal'], ['final', 'Final']
+  ];
+  const BRUSH_TOOLS = new Set(['paint', 'erase', 'protect']);
+  const identity = () => ({ x: 0, y: 0, scale: 1, rotation: 0 });
+  const isIdentity = (t) => t.x === 0 && t.y === 0 && t.scale === 1 && t.rotation === 0;
+  const keyOf = (row, col) => row + ',' + col;
+
+  const state = {
+    name: 'imagen',
+    original: null,
+    reducedBy: 1,
+    source: null,
+    transform: identity(),
+    draft: null,
+    auto: true,
+    detection: null,
+    detectError: null,
+    reconError: null,
+    recon: null,
+    palette: { ...Core.DEFAULT_PALETTE, predefinedTokens: [], recommendedTokens: [], manualTokens: [], removedByUser: [] },
+    settings: { ...Core.DEFAULT_SETTINGS },
+    overrides: new Map(),
+    locked: new Set(),
+    grid: [],
+    view: 'result',
+    compare: false,
+    split: 0.5,
+    tool: 'inspect',
+    brush: 1,
+    exportScale: 8,
+    step: STEPS.length - 1,
+    selected: null,
+    token: null,
+    hover: null,
+    busy: false
+  };
+
+  const view = $('view');
+  const ctx = view.getContext('2d');
+  const originalCanvas = document.createElement('canvas');
+  const sourceCanvas = document.createElement('canvas');
+  const layerCanvas = document.createElement('canvas');
+  let layerDirty = true;
+
+  // ---- Detección y reconstrucción: en worker.js, o aquí si el navegador no lo permite ----
+  const engine = (() => {
+    let worker = null;
+    let pending = null;
+    let seq = 0;
+    const runHere = (request) => Core.detectAndReconstruct(PixelForgeGrid, request);
+    function spawn() {
+      try {
+        worker = new Worker('worker.js');
+        worker.onmessage = (event) => {
+          if (!pending || event.data.id !== pending.id) return;
+          const { resolve } = pending;
+          pending = null;
+          resolve(event.data);
+        };
+        worker.onerror = (event) => {
+          event.preventDefault();
+          worker.terminate();
+          worker = false;
+          if (!pending) return;
+          const { resolve, request } = pending;
+          pending = null;
+          resolve(runHere(request));
+        };
+      } catch {
+        worker = false;
+      }
+    }
+    return {
+      run(request) {
+        if (worker === null) spawn();
+        if (pending) {
+          pending.resolve(null);
+          pending = null;
+          if (worker) { worker.terminate(); spawn(); }
+        }
+        if (!worker) return new Promise(resolve => setTimeout(() => resolve(runHere(request)), 40));
+        return new Promise(resolve => {
+          pending = { id: ++seq, resolve, request };
+          worker.postMessage({ id: seq, ...request });
+        });
+      }
+    };
+  })();
+
+  let runId = 0;
+  async function processSource(detect) {
+    const image = state.source;
+    const request = { image: { data: image.data, width: image.width, height: image.height } };
+    if (detect) {
+      request.fallback = fallbackGrid();
+    } else {
+      const d = state.detection;
+      Object.assign(request, { cols: state.cols, rows: state.rows, cutsX: d && d.cutsX, cutsY: d && d.cutsY });
+    }
+    const id = ++runId;
+    setBusy(true);
+    const result = await engine.run(request);
+    if (!result || id !== runId) return;
+    setBusy(false);
+
+    if (detect) {
+      state.detection = result.detection || null;
+      state.detectError = result.detectError || null;
+      state.auto = !result.detectError;
+    }
+    state.reconError = result.reconError || null;
+    if (!result.recon) {
+      state.recon = null;
+      state.grid = [];
+      if (detect) Object.assign(state, request.fallback);
+      refresh();
+      return;
+    }
+    const r = result.recon;
+    if (!state.recon || state.recon.cols !== r.cols || state.recon.rows !== r.rows) {
+      state.overrides.clear();
+      state.locked.clear();
+      state.selected = null;
+    }
+    state.cols = r.cols;
+    state.rows = r.rows;
+    state.recon = { ...r, colors: Core.cellColors(r.rgba) };
+    regeneratePalette();
+    revote();
+    refresh();
+  }
+
+  function fallbackGrid() {
+    if (state.recon) return { cols: state.recon.cols, rows: state.recon.rows };
+    const { width, height } = state.source;
+    const cols = Math.min(width, width >= height ? 32 : Math.max(1, Math.round(32 * width / height)));
+    return { cols, rows: Math.min(height, Math.max(1, Math.round(cols * height / width))) };
+  }
+
+  function regeneratePalette() {
+    const { predefinedTokens, recommendedTokens } = Core.paletteFromColors(state.recon.colors, state.palette);
+    Object.assign(state.palette, { predefinedTokens, recommendedTokens });
+    if (!tokenById(state.token)) state.token = null;
+    if (state.hover && !tokenById(state.hover)) state.hover = null;
+  }
+
+  function revote() {
+    const { cols, rows, colors } = state.recon;
+    state.grid = Core.voteGrid(colors, rows, cols, {
+      overrides: state.overrides,
+      tokens: state.palette.recommendedTokens,
+      settings: state.settings,
+      locked: state.locked
+    });
+    if (!state.token) state.token = mostUsedToken();
+    layerDirty = true;
+  }
+
+  const tokenById = (id) => state.palette.recommendedTokens.find(t => t.id === id) || null;
+  const tokenRgb = (id) => Core.hexToRgb(tokenById(id)?.hex || '#ff00ff');
+  const pixelAt = (row, col) => state.grid[row * state.recon.cols + col] || null;
+
+  function tokenUsage() {
+    const usage = new Map();
+    state.grid.forEach(p => usage.set(p.finalToken, (usage.get(p.finalToken) || 0) + 1));
+    return usage;
+  }
+
+  function mostUsedToken() {
+    let best = null;
+    let max = 0;
+    tokenUsage().forEach((n, id) => { if (n > max) { max = n; best = id; } });
+    return best;
+  }
+
+  // ---- Carga de imágenes ----
+  async function loadBlob(blob, name) {
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(blob);
+    } catch {
+      showStatus('<span class="bad">No se pudo leer la imagen</span>');
+      return;
+    }
+    const c = document.createElement('canvas');
+    c.width = bitmap.width;
+    c.height = bitmap.height;
+    c.getContext('2d').drawImage(bitmap, 0, 0);
+    bitmap.close?.();
+    setImage(c, name || blob.name || 'imagen');
+  }
+
+  // El detector acepta hasta 4 MP (grid.js). Una imagen mayor se reduce por el menor factor
+  // entero que la deja dentro, con la media de cada bloque de k × k ponderada por alfa: las
+  // celdas de pixel art siguen enteras si miden k px o más.
+  const MAX_PIXELS = 4000000;
+  function reduceToLimit(imageData) {
+    const { width, height, data } = imageData;
+    let k = 1;
+    while (Math.ceil(width / k) * Math.ceil(height / k) > MAX_PIXELS) k++;
+    if (k === 1) return { image: imageData, k };
+    const w = Math.ceil(width / k), h = Math.ceil(height / k);
+    const out = new ImageData(w, h);
+    const acc = new Float64Array(w * 5);
+    for (let by = 0; by < h; by++) {
+      acc.fill(0);
+      for (let y = by * k; y < Math.min(height, by * k + k); y++) {
+        for (let x = 0; x < width; x++) {
+          const p = (y * width + x) * 4, o = Math.floor(x / k) * 5, a = data[p + 3];
+          acc[o] += data[p] * a; acc[o + 1] += data[p + 1] * a; acc[o + 2] += data[p + 2] * a; acc[o + 3] += a; acc[o + 4]++;
+        }
+      }
+      for (let bx = 0; bx < w; bx++) {
+        const o = bx * 5, q = (by * w + bx) * 4, a = acc[o + 3];
+        if (a > 0) { out.data[q] = acc[o] / a; out.data[q + 1] = acc[o + 1] / a; out.data[q + 2] = acc[o + 2] / a; }
+        out.data[q + 3] = a / acc[o + 4];
+      }
+    }
+    return { image: out, k };
+  }
+
+  function setImage(canvas, name) {
+    state.name = name.replace(/\.[a-z0-9]+$/i, '') || 'imagen';
+    const reduced = reduceToLimit(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height));
+    state.original = reduced.image;
+    state.reducedBy = reduced.k;
+    copyToCanvas(originalCanvas, state.original);
+    state.transform = identity();
+    state.draft = null;
+    state.recon = null;
+    state.grid = [];
+    state.detection = null;
+    state.overrides.clear();
+    state.locked.clear();
+    state.selected = null;
+    state.palette.manualTokens = [];
+    state.palette.removedByUser = [];
+    state.token = null;
+    if (state.tool === 'frame') {
+      view.removeEventListener('wheel', onWheel);
+      state.tool = 'inspect';
+    }
+    setSource(state.original);
+    document.body.classList.remove('is-empty');
+    $('empty').hidden = true;
+    $('frame').hidden = false;
+    refresh();
+    processSource(true);
+  }
+
+  function setSource(imageData) {
+    state.source = imageData;
+    copyToCanvas(sourceCanvas, imageData);
+  }
+
+  function copyToCanvas(canvas, imageData) {
+    canvas.width = imageData.width;
+    canvas.height = imageData.height;
+    canvas.getContext('2d').putImageData(imageData, 0, 0);
+  }
+
+  // Ejemplo: un paisaje de 32 × 24 pixeles ampliado ×10,7 con suavizado, como el pixel art
+  // falso que dejan los reescalados.
+  function sampleImage() {
+    const palette = {
+      '.': '#8fd3ff', s: '#ffd85a', c: '#ffffff', d: '#3d8b5a', g: '#6cc04a', f: '#1f5a32',
+      t: '#6b4426', k: '#2b2235', r: '#c8463b', w: '#e9d7b5', y: '#ffe28a', b: '#7a4a2b', p: '#c9a46b'
+    };
+    const rows = [
+      '................................',
+      '................................',
+      '........................ssss....',
+      '....cccc...............ssssss...',
+      '..cccccccc.............ssssss...',
+      '...cccccc...............ssss....',
+      '................................',
+      '................................',
+      '..........ddd...................',
+      '........ddddddd.....kk......dd..',
+      '.....fffddddddddd.krrrrk..dddddd',
+      '...fffffddddddddkrrrrrrrrkdddddd',
+      '..fffffffddddddkkkkkkkkkkkkddddd',
+      'ddfffffffdddddddkwwwwwwwwkdddddd',
+      'gggfffffggggggggkwyywwyywkgggggg',
+      'gggggtggggggggggkwyywwyywkgggggg',
+      'gggggtggggggggggkwwwbbwwwkgggggg',
+      'ggggtttgggggggggkwwwbbwwwkgggggg',
+      'ggggggggggggggggkkkkbbkkkkgggggg',
+      'ggggggggggggcgggggggppgggggggggg',
+      'gggggggggggggggggggppppggggrgggg',
+      'gggggggggrggggggggpppppggggggggg',
+      'gggggggggggggggggpppppppgggggcgg',
+      'ggggggggggggggggpppppppppggggggg'
+    ];
+    const art = document.createElement('canvas');
+    art.width = rows[0].length;
+    art.height = rows.length;
+    const actx = art.getContext('2d');
+    rows.forEach((line, y) => [...line].forEach((ch, x) => { actx.fillStyle = palette[ch]; actx.fillRect(x, y, 1, 1); }));
+    const out = document.createElement('canvas');
+    out.width = Math.round(art.width * 10.7);
+    out.height = Math.round(art.height * 10.7);
+    const octx = out.getContext('2d');
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(art, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  // ---- Encuadre ----
+  // El encuadre mueve la imagen original dentro de su propio marco (ancho × alto). x, y en
+  // fracciones del marco, scale y rotation (grados) alrededor del centro de la imagen.
+  function applyTransform(c, t, width, height) {
+    c.translate(width / 2 + t.x * width, height / 2 + t.y * height);
+    c.rotate(t.rotation * Math.PI / 180);
+    c.scale(t.scale, t.scale);
+    c.translate(-width / 2, -height / 2);
+  }
+
+  function transformedSource(t) {
+    const { width, height } = state.original;
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    const tctx = c.getContext('2d');
+    // Sin suavizado solo a escala entera: ampliar ×1,35 por vecino más cercano duplica un
+    // pixel de cada tres y el detector ve ese patrón como rejilla.
+    tctx.imageSmoothingEnabled = t.rotation !== 0 || !Number.isInteger(t.scale);
+    tctx.imageSmoothingQuality = 'high';
+    applyTransform(tctx, t, width, height);
+    tctx.drawImage(originalCanvas, 0, 0);
+    return tctx.getImageData(0, 0, width, height);
+  }
+
+  function enterFrame() {
+    state.draft = { ...state.transform };
+    view.addEventListener('wheel', onWheel, { passive: false });
+    syncFrameControls();
+  }
+
+  function leaveFrame() {
+    view.removeEventListener('wheel', onWheel);
+    const draft = state.draft;
+    state.draft = null;
+    const t = state.transform;
+    if (!draft || (draft.x === t.x && draft.y === t.y && draft.scale === t.scale && draft.rotation === t.rotation)) return;
+    state.transform = draft;
+    setSource(isIdentity(draft) ? state.original : transformedSource(draft));
+    processSource(state.auto);
+  }
+
+  function zoomAt(clientX, clientY, factor) {
+    const d = state.draft;
+    const rect = view.getBoundingClientRect();
+    const scale = Core.clamp(d.scale * factor, 0.1, 10);
+    const f = scale / d.scale;
+    const px = (clientX - rect.left) / rect.width - 0.5;
+    const py = (clientY - rect.top) / rect.height - 0.5;
+    d.x = (1 - f) * px + f * d.x;
+    d.y = (1 - f) * py + f * d.y;
+    d.scale = scale;
+  }
+
+  function onWheel(event) {
+    event.preventDefault();
+    zoomAt(event.clientX, event.clientY, Math.exp(-event.deltaY * 0.0015));
+    syncFrameControls();
+    render();
+  }
+
+  const framePointers = new Map();
+  let pinch = null;
+  function frameDown(event) {
+    view.setPointerCapture(event.pointerId);
+    framePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    view.classList.add('dragging');
+    pinch = null;
+  }
+
+  function frameMove(event) {
+    const prev = framePointers.get(event.pointerId);
+    if (!prev) return;
+    const rect = view.getBoundingClientRect();
+    const d = state.draft;
+    framePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (framePointers.size === 1) {
+      d.x += (event.clientX - prev.x) / rect.width;
+      d.y += (event.clientY - prev.y) / rect.height;
+    } else {
+      const [a, b] = [...framePointers.values()];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) {
+        d.x += (mid.x - pinch.mid.x) / rect.width;
+        d.y += (mid.y - pinch.mid.y) / rect.height;
+        if (pinch.dist > 0) zoomAt(mid.x, mid.y, dist / pinch.dist);
+      }
+      pinch = { mid, dist };
+    }
+    syncFrameControls();
+    render();
+  }
+
+  function frameUp(event) {
+    framePointers.delete(event.pointerId);
+    pinch = null;
+    if (!framePointers.size) view.classList.remove('dragging');
+  }
+
+  function syncFrameControls() {
+    const d = state.draft || state.transform;
+    $('rotation').value = String(d.rotation);
+    $('rotationOut').textContent = d.rotation.toLocaleString('es', { maximumFractionDigits: 1 }) + '°';
+    $('zoomOut').textContent = Math.round(d.scale * 100) + ' %';
+  }
+
+  // ---- Lienzo ----
+  // Proporción cols:rows con pixeles cuadrados; sin resultado, la de la imagen.
+  function artSize() {
+    if (state.recon) return { cols: state.recon.cols, rows: state.recon.rows };
+    if (state.source) return { cols: state.source.width, rows: state.source.height };
+    return { cols: 1, rows: 1 };
+  }
+
+  function layout() {
+    if (!state.source) return;
+    const { cols, rows } = artSize();
+    const viewport = $('viewport');
+    viewport.style.setProperty('--aspect', String(rows / cols));
+    const style = getComputedStyle(viewport);
+    const availW = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const availH = viewport.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const s = Math.max(0, Math.min(availW / cols, availH / rows));
+    const cssW = Math.max(1, Math.floor(cols * s));
+    const cssH = Math.max(1, Math.floor(rows * s));
+    const frame = $('frame');
+    frame.style.width = cssW + 'px';
+    frame.style.height = cssH + 'px';
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.round(cssW * dpr);
+    const h = Math.round(cssH * dpr);
+    if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
+    render();
+  }
+
+  function paintLayer() {
+    if (!layerDirty || !state.recon) return;
+    layerDirty = false;
+    const { cols, rows, rgba } = state.recon;
+    layerCanvas.width = cols;
+    layerCanvas.height = rows;
+    const img = new ImageData(cols, rows);
+    const step = STEPS[state.step][0];
+    state.grid.forEach((p, i) => {
+      let rgb;
+      if (state.view === 'confidence') {
+        rgb = heat(p.confidence);
+      } else if (step === 'average') {
+        rgb = p.colorPromedioPixel;
+      } else {
+        rgb = tokenRgb(p.results[step].token);
+      }
+      const o = i * 4;
+      img.data[o] = rgb.r; img.data[o + 1] = rgb.g; img.data[o + 2] = rgb.b;
+      img.data[o + 3] = state.view === 'confidence' ? 255 : rgba[o + 3];
+    });
+    layerCanvas.getContext('2d').putImageData(img, 0, 0);
+  }
+
+  // Confianza de 0 (rojo) a 100 (verde).
+  function heat(confidence) {
+    const h = confidence * 1.2 / 360, s = 0.62, l = 0.46;
+    const q = l + s - l * s, p = 2 * l - q;
+    const f = (t) => {
+      t = Core.mod(t, 1);
+      const v = t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p;
+      return Math.round(v * 255);
+    };
+    return { r: f(h + 1 / 3), g: f(h), b: f(h - 1 / 3) };
+  }
+
+  function drawSource(W, H) {
+    ctx.imageSmoothingEnabled = W < state.source.width;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(sourceCanvas, 0, 0, W, H);
+  }
+
+  function render() {
+    if (!state.source) return;
+    const W = view.width, H = view.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const { cols, rows } = artSize();
+
+    if (state.draft) {
+      const { width, height } = state.original;
+      ctx.save();
+      ctx.scale(W / width, H / height);
+      ctx.imageSmoothingEnabled = state.draft.rotation !== 0 || W < width * state.draft.scale;
+      ctx.imageSmoothingQuality = 'high';
+      applyTransform(ctx, state.draft, width, height);
+      ctx.drawImage(originalCanvas, 0, 0);
+      ctx.restore();
+      if (state.recon) drawGridLines(W, H, cols, rows, false);
+      return;
+    }
+
+    const showResult = state.recon && (state.view !== 'source' || state.compare);
+    if (showResult) {
+      paintLayer();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(layerCanvas, 0, 0, W, H);
+      drawMarks(W, H, cols, rows);
+    } else {
+      drawSource(W, H);
+      if (state.recon) drawGridLines(W, H, cols, rows, true);
+    }
+
+    if (state.compare && state.recon) {
+      const x = Math.round(state.split * W);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, x, H);
+      ctx.clip();
+      ctx.clearRect(0, 0, x, H);
+      drawSource(W, H);
+      ctx.restore();
+    }
+    drawSelection(W, H, cols, rows);
+  }
+
+  // Líneas del grid sobre el original: los cortes reales si la rejilla está deformada.
+  function drawGridLines(W, H, cols, rows, useCuts) {
+    if (W / cols < 6 * (window.devicePixelRatio || 1)) return;
+    const { width, height } = state.source;
+    const cutsX = useCuts && state.recon.cutsX;
+    const cutsY = useCuts && state.recon.cutsY;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, .28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i <= cols; i++) {
+      const x = Math.round((cutsX ? cutsX[i] / width : i / cols) * W) + 0.5;
+      ctx.moveTo(x, 0); ctx.lineTo(x, H);
+    }
+    for (let j = 0; j <= rows; j++) {
+      const y = Math.round((cutsY ? cutsY[j] / height : j / rows) * H) + 0.5;
+      ctx.moveTo(0, y); ctx.lineTo(W, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const cellRect = (row, col, W, H, cols, rows) => {
+    const x0 = Math.round(col * W / cols), y0 = Math.round(row * H / rows);
+    return [x0, y0, Math.round((col + 1) * W / cols) - x0, Math.round((row + 1) * H / rows) - y0];
+  };
+
+  // Retoques (punto arriba a la derecha), protección (barra abajo) y color resaltado.
+  function drawMarks(W, H, cols, rows) {
+    const cell = W / cols;
+    const marks = cell >= 10 * (window.devicePixelRatio || 1);
+    if (!state.hover && !marks) return;
+    for (const p of state.grid) {
+      const [x, y, w, h] = cellRect(p.row, p.col, W, H, cols, rows);
+      if (state.hover && p.finalToken !== state.hover) {
+        ctx.fillStyle = 'rgba(15, 16, 18, .72)';
+        ctx.fillRect(x, y, w, h);
+      }
+      if (!marks) continue;
+      const k = keyOf(p.row, p.col);
+      const m = Math.max(2, Math.round(cell * 0.18));
+      if (state.locked.has(k)) {
+        ctx.fillStyle = 'rgba(15, 16, 18, .7)';
+        ctx.fillRect(x + 1, y + h - m - 1, w - 2, m);
+      } else if (p.overrideColorPixel) {
+        ctx.fillStyle = 'rgba(255, 255, 255, .8)';
+        ctx.fillRect(x + w - m - 1, y + 1, m, m);
+        ctx.fillStyle = 'rgba(15, 16, 18, .8)';
+        ctx.fillRect(x + w - m, y + 2, m - 2, m - 2);
+      }
+    }
+  }
+
+  function drawSelection(W, H, cols, rows) {
+    if (!state.selected || !state.recon) return;
+    const [row, col] = state.selected.split(',').map(Number);
+    const [x, y, w, h] = cellRect(row, col, W, H, cols, rows);
+    const lw = Math.max(2, Math.round(W / cols / 10));
+    ctx.save();
+    ctx.lineWidth = lw + 2;
+    ctx.strokeStyle = 'rgba(15, 16, 18, .9)';
+    ctx.strokeRect(x - lw / 2, y - lw / 2, w + lw, h + lw);
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = '#7aa2ff';
+    ctx.strokeRect(x - lw / 2, y - lw / 2, w + lw, h + lw);
+    ctx.restore();
+  }
+
+  // ---- Edición sobre el lienzo ----
+  function cellFromEvent(event) {
+    const rect = view.getBoundingClientRect();
+    const { cols, rows } = state.recon;
+    const col = Core.clamp(Math.floor((event.clientX - rect.left) / rect.width * cols), 0, cols - 1);
+    const row = Core.clamp(Math.floor((event.clientY - rect.top) / rect.height * rows), 0, rows - 1);
+    return { row, col };
+  }
+
+  // Celdas bajo el pincel: un disco de diámetro `brush` centrado en la celda.
+  function brushCells(row, col) {
+    const r = (state.brush - 1) / 2;
+    const reach = Math.ceil(r);
+    const keys = [];
+    for (let dr = -reach; dr <= reach; dr++) {
+      for (let dc = -reach; dc <= reach; dc++) {
+        const y = row + dr, x = col + dc;
+        if (y < 0 || x < 0 || y >= state.recon.rows || x >= state.recon.cols || dr * dr + dc * dc > r * r + r) continue;
+        keys.push(keyOf(y, x));
+      }
+    }
+    return keys;
+  }
+
+  // Celdas de la recta entre dos celdas, para que un trazo rápido no deje huecos.
+  function lineCells(from, to) {
+    const n = Math.max(Math.abs(to.row - from.row), Math.abs(to.col - from.col));
+    const cells = [];
+    for (let i = 1; i <= n; i++) {
+      cells.push({ row: Math.round(from.row + (to.row - from.row) * i / n), col: Math.round(from.col + (to.col - from.col) * i / n) });
+    }
+    return n ? cells : [to];
+  }
+
+  let stroke = null;
+  function strokeAt(event) {
+    const cell = cellFromEvent(event);
+    const key = keyOf(cell.row, cell.col);
+    if (stroke.last && keyOf(stroke.last.row, stroke.last.col) === key) return;
+    const path = stroke.last ? lineCells(stroke.last, cell) : [cell];
+    stroke.last = cell;
+    const keys = [...new Set(path.flatMap(c => brushCells(c.row, c.col)))];
+    if (state.tool === 'paint') {
+      const token = tokenById(state.token);
+      if (!token) return;
+      keys.forEach(k => state.overrides.set(k, token.hex));
+    } else if (state.tool === 'erase') {
+      keys.forEach(k => { state.overrides.delete(k); state.locked.delete(k); });
+    } else {
+      // Proteger fija el color que se ve: el final pasa a ser el override y la celda sale del voto.
+      keys.forEach(k => {
+        if (state.locked.has(k)) return;
+        const [r, c] = k.split(',').map(Number);
+        state.overrides.set(k, state.overrides.get(k) || tokenById(pixelAt(r, c).finalToken).hex);
+        state.locked.add(k);
+      });
+    }
+    scheduleRevote();
+  }
+
+  let revoteFrame = 0;
+  function scheduleRevote() {
+    if (revoteFrame) return;
+    revoteFrame = requestAnimationFrame(() => {
+      revoteFrame = 0;
+      revote();
+      refresh();
+    });
+  }
+
+  function selectCell(event) {
+    const { row, col } = cellFromEvent(event);
+    const key = keyOf(row, col);
+    state.selected = state.selected === key ? null : key;
+    refreshCell();
+    render();
+  }
+
+  // ---- Panel ----
+  function confidenceWord(c) {
+    return c >= 0.8 ? 'alta' : c >= 0.5 ? 'media' : 'baja';
+  }
+
+  function showStatus(html) {
+    $('status').innerHTML = html;
+  }
+
+  function refreshStatus() {
+    if (state.busy) return showStatus('Procesando…');
+    if (!state.source) return showStatus('');
+    if (!state.recon) return showStatus('<span class="bad">Sin resultado</span>');
+    const { cols, rows } = state.recon;
+    const how = state.auto && state.detection
+      ? `<span class="${state.detection.confidence < 0.5 ? 'warn' : ''}">${confidenceWord(state.detection.confidence)}</span>`
+      : 'manual';
+    const used = tokenUsage().size;
+    showStatus(`<b>${cols} × ${rows}</b> · ${how} · ${used} ${used === 1 ? 'color' : 'colores'}`);
+    $('status').title = state.detection
+      ? `Detectado ${state.detection.cols} × ${state.detection.rows}, paso ${state.detection.stepX.toFixed(2)} × ${state.detection.stepY.toFixed(2)} px, confianza ${state.detection.confidence.toFixed(2)}`
+      : '';
+  }
+
+  function refreshGrid() {
+    const cols = state.recon ? state.recon.cols : state.cols;
+    const rows = state.recon ? state.recon.rows : state.rows;
+    if (document.activeElement !== $('colsInput')) $('colsInput').value = cols || '';
+    if (document.activeElement !== $('rowsInput')) $('rowsInput').value = rows || '';
+    const note = $('gridNote');
+    let text = '';
+    let bad = false;
+    if (state.reconError) { text = 'No se pudo procesar: ' + state.reconError; bad = true; }
+    else if (state.detectError) { text = 'Grid no detectado. Ajusta columnas y filas.'; bad = true; }
+    else if (state.auto && state.detection && state.detection.confidence < 0.5) text = 'Confianza baja: revisa el grid.';
+    else if (state.reducedBy > 1) text = `Imagen reducida ×${state.reducedBy} para procesarla.`;
+    note.textContent = text;
+    note.title = state.detectError || '';
+    note.classList.toggle('bad', bad);
+    note.hidden = !text;
+  }
+
+  function sortedTokens() {
+    const low = (t) => Core.hslChroma(t.hsl) < 8;
+    return state.palette.recommendedTokens.slice().sort((a, b) =>
+      (low(b) - low(a)) || (low(a) ? a.hsl.l - b.hsl.l : a.hsl.h - b.hsl.h || a.hsl.l - b.hsl.l));
+  }
+
+  const hslText = (hsl) => `H ${Math.round(hsl.h)} · S ${Math.round(hsl.s)} · L ${Math.round(hsl.l)}`;
+
+  function refreshPalette() {
+    const usage = tokenUsage();
+    const box = $('swatches');
+    box.replaceChildren(...sortedTokens().map(token => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch' + (usage.has(token.id) ? '' : ' unused');
+      b.style.background = token.hex;
+      b.dataset.token = token.id;
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', String(token.id === state.token));
+      const n = usage.get(token.id) || 0;
+      b.title = `${token.id} · ${token.hex.toUpperCase()} · ${hslText(token.hsl)} · ${n} ${n === 1 ? 'celda' : 'celdas'}`;
+      b.setAttribute('aria-label', b.title);
+      return b;
+    }));
+    $('colorCount').textContent = String(state.palette.recommendedTokens.length);
+    $('amount').value = String(100 - state.palette.compressionAggression);
+    const ink = tokenById(state.token);
+    $('ink').style.background = ink ? ink.hex : 'transparent';
+  }
+
+  function refreshCell() {
+    const sec = $('cellSec');
+    const p = state.selected && state.recon ? pixelAt(...state.selected.split(',').map(Number)) : null;
+    sec.hidden = !p;
+    if (!p) return;
+    const self = tokenById(p.selfToken);
+    const final = tokenById(p.finalToken);
+    const key = keyOf(p.row, p.col);
+    $('cellPos').textContent = `fila ${p.row + 1} · col ${p.col + 1}`;
+    $('cellColor').style.background = Core.rgbToHex(p.colorPromedioPixel);
+    $('cellColor').title = 'ColorPromedioPixel ' + Core.rgbToHex(p.colorPromedioPixel).toUpperCase();
+    $('cellSelf').style.background = self.hex;
+    $('cellSelf').title = 'SelfToken ' + self.id;
+    $('cellFinal').style.background = final.hex;
+    $('cellFinal').title = 'FinalToken ' + final.id;
+    $('cellToken').textContent = `${final.id} · ${hslText(final.hsl)}`;
+    $('cellConfBar').style.width = p.confidence + '%';
+    $('cellConf').textContent = p.confidence + ' %';
+
+    const flags = [];
+    if (state.locked.has(key)) flags.push('Protegida');
+    else if (p.overrideColorPixel) flags.push('Retocada');
+    if (p.results.final.guard) flags.push('Guarda de ' + p.results.final.guard);
+    $('cellFlags').textContent = flags.join(' · ');
+    $('cellFlags').hidden = !flags.length;
+    $('cellReset').hidden = !p.overrideColorPixel && !state.locked.has(key);
+
+    const source = p.overrideColorPixel ? Core.hexToRgb(p.overrideColorPixel) : p.colorPromedioPixel;
+    const candidates = state.palette.recommendedTokens
+      .map(token => ({ token, d: Core.tokenDistanceOklab(source, token) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 6);
+    $('cellCandidates').replaceChildren(...candidates.map(({ token, d }) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch' + (token.id === p.finalToken ? ' final' : '');
+      b.style.background = token.hex;
+      b.dataset.token = token.id;
+      b.title = `Fijar ${token.id} · distancia ${d.toFixed(1)}`;
+      b.setAttribute('aria-label', b.title);
+      return b;
+    }));
+
+    const layers = [['self', 'Propio'], ['bonuses', '+ Bonus'], ['chains', '+ Cadena'], ['diagonals', '+ Diagonal'], ['final', 'Final']];
+    const rows = layers.map(([k, label]) => {
+      const r = p.results[k];
+      const t = tokenById(r.token);
+      return `<div class="vote"><span>${label}</span><i class="mini-chip" style="background:${t.hex}"></i><span>${r.confidence} %</span><small>${r.guard ? 'guarda de ' + r.guard : escapeHtml(t.id)}</small></div>`;
+    });
+    const reasons = p.results.final.votes.map(v => {
+      const t = tokenById(v.token);
+      return `<li><i class="mini-chip" style="display:inline-block;vertical-align:-2px;background:${t.hex}"></i> ${Math.round(v.weight)}: ${v.reasons.map(r => escapeHtml(r.reason) + ' ' + Math.round(r.weight)).join(', ')}</li>`;
+    });
+    $('cellVotes').innerHTML = rows.join('') + `<ul class="reasons">${reasons.join('')}</ul>`;
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>'"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[ch]));
+  }
+
+  function refreshAdvanced() {
+    document.querySelectorAll('[data-setting]').forEach(input => {
+      const v = state.settings[input.dataset.setting];
+      if (input.type === 'checkbox') input.checked = v;
+      else if (document.activeElement !== input) input.value = String(v);
+    });
+    $('processStep').value = String(state.step);
+    $('processOut').textContent = STEPS[state.step][1];
+  }
+
+  function refreshChrome() {
+    const ready = Boolean(state.recon) && !state.busy;
+    document.body.classList.toggle('no-result', !state.recon);
+    $('exportBtn').disabled = !ready;
+    $('exportSize').textContent = state.recon ? `${state.recon.cols} × ${state.recon.rows}` : '';
+    document.querySelectorAll('#viewSeg [data-view]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.view === state.view)));
+    document.querySelectorAll('#toolSeg [data-tool]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.tool === state.tool)));
+    document.querySelectorAll('#brushSeg [data-brush]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.brush) === state.brush)));
+    document.querySelectorAll('#exportMenu [data-scale]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.scale) === state.exportScale)));
+    $('compareBtn').setAttribute('aria-pressed', String(state.compare));
+    $('brushOpts').hidden = !BRUSH_TOOLS.has(state.tool);
+    $('frameOpts').hidden = state.tool !== 'frame';
+    const comparing = state.compare && Boolean(state.recon) && !state.draft;
+    $('splitter').hidden = !comparing;
+    $('sideLeft').hidden = !comparing;
+    $('sideRight').hidden = !comparing;
+    $('sideRight').textContent = state.view === 'confidence' ? 'Confianza' : 'Resultado';
+    $('splitter').style.left = state.split * 100 + '%';
+    $('splitter').setAttribute('aria-valuenow', String(Math.round(state.split * 100)));
+    view.classList.toggle('draws', BRUSH_TOOLS.has(state.tool));
+    view.classList.toggle('frames', state.tool === 'frame');
+    const processing = state.step !== STEPS.length - 1 && state.view === 'result' && !state.draft;
+    $('badge').hidden = !processing && !state.draft;
+    $('badge').textContent = state.draft ? 'Encuadre' : 'Proceso: ' + STEPS[state.step][1];
+    view.setAttribute('aria-label', state.view === 'source' ? 'Original' : state.view === 'confidence' ? 'Confianza' : 'Resultado');
+  }
+
+  function refresh() {
+    refreshStatus();
+    refreshGrid();
+    if (state.recon) {
+      refreshPalette();
+      refreshCell();
+    } else {
+      $('cellSec').hidden = true;
+    }
+    refreshAdvanced();
+    refreshChrome();
+    layout();
+  }
+
+  function setBusy(busy) {
+    state.busy = busy;
+    $('busy').hidden = !busy;
+    $('detectBtn').disabled = busy;
+    refreshStatus();
+    refreshChrome();
+  }
+
+  // ---- Exportación ----
+  function artCanvas(scale) {
+    const { cols, rows, rgba } = state.recon;
+    const art = document.createElement('canvas');
+    art.width = cols;
+    art.height = rows;
+    art.getContext('2d').putImageData(new ImageData(Core.artRgba(state.grid, state.palette.recommendedTokens, rgba), cols, rows), 0, 0);
+    if (scale === 1) return art;
+    const big = document.createElement('canvas');
+    big.width = cols * scale;
+    big.height = rows * scale;
+    const bctx = big.getContext('2d');
+    bctx.imageSmoothingEnabled = false;
+    bctx.drawImage(art, 0, 0, big.width, big.height);
+    return big;
+  }
+
+  function download(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = url;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const baseName = () => `${state.name}-${state.recon.cols}x${state.recon.rows}`;
+  const paletteHex = () => state.palette.recommendedTokens.map(t => t.hex.slice(1).toLowerCase()).join('\n') + '\n';
+
+  function exportAs(kind) {
+    if (!state.recon) return;
+    if (kind === 'png' || kind === 'png-scaled') {
+      const scale = kind === 'png' ? 1 : state.exportScale;
+      artCanvas(scale).toBlob(blob => download(blob, `${baseName()}${scale > 1 ? '-x' + scale : ''}.png`), 'image/png');
+    } else if (kind === 'hex') {
+      download(new Blob([paletteHex()], { type: 'text/plain' }), `${state.name}-paleta.hex`);
+    } else if (kind === 'svg') {
+      download(new Blob([svgText()], { type: 'image/svg+xml' }), `${baseName()}.svg`);
+    } else if (kind === 'json') {
+      download(new Blob([JSON.stringify(modelJson(), null, 2)], { type: 'application/json' }), `${baseName()}.json`);
+    }
+  }
+
+  // SVG por tramos horizontales del mismo token; las celdas transparentes no se dibujan.
+  function svgText() {
+    const { cols, rows, rgba } = state.recon;
+    const rects = [];
+    for (let row = 0; row < rows; row++) {
+      let col = 0;
+      while (col < cols) {
+        const start = col;
+        const token = pixelAt(row, col).finalToken;
+        const clear = rgba[(row * cols + col) * 4 + 3] < 128;
+        while (col < cols && pixelAt(row, col).finalToken === token && (rgba[(row * cols + col) * 4 + 3] < 128) === clear) col++;
+        if (!clear) rects.push(`<rect x="${start}" y="${row}" width="${col - start}" height="1" fill="${tokenById(token).hex}"/>`);
+      }
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${cols}" height="${rows}" viewBox="0 0 ${cols} ${rows}" shape-rendering="crispEdges">\n${rects.join('\n')}\n</svg>\n`;
+  }
+
+  function modelJson() {
+    const { cols, rows } = state.recon;
+    return {
+      source: { name: state.name, width: state.original.width, height: state.original.height, reducedBy: state.reducedBy, transform: state.transform },
+      grid: { cols, rows, auto: state.auto, detection: state.detection && { ...state.detection, cutsX: undefined, cutsY: undefined } },
+      settings: state.settings,
+      palette: state.palette.recommendedTokens.map(({ id, hex, hsl, hueColumn, lightnessRow, source }) => ({ id, hex, hsl, hueColumn, lightnessRow, source })),
+      pixels: state.grid.map(p => ({
+        id: p.id, row: p.row, col: p.col,
+        colorPromedioPixel: Core.rgbToHex(p.colorPromedioPixel),
+        overrideColorPixel: p.overrideColorPixel,
+        protected: state.locked.has(keyOf(p.row, p.col)),
+        selfToken: p.selfToken, finalToken: p.finalToken, confidence: p.confidence,
+        bonusVertical: p.bonusVertical, bonusHorizontal: p.bonusHorizontal,
+        bonusDiagonalDescendente: p.bonusDiagonalDescendente, bonusDiagonalAscendente: p.bonusDiagonalAscendente
+      }))
+    };
+  }
+
+  // ---- Paleta: añadir, quitar, importar ----
+  function addManual(hex) {
+    hex = hex.toLowerCase();
+    if (!state.palette.manualTokens.some(t => t.hex === hex) && !state.palette.recommendedTokens.some(t => t.hex === hex)) {
+      state.palette.manualTokens.push(Core.makeToken(hex, 'Manual_' + hex.slice(1).toUpperCase(), 'manual', state.palette.hueGranularity));
+    }
+    return 'Manual_' + hex.slice(1).toUpperCase();
+  }
+
+  function paletteChanged() {
+    if (!state.recon) return;
+    regeneratePalette();
+    revote();
+    refresh();
+  }
+
+  function removeToken(id) {
+    const token = tokenById(id);
+    if (!token || state.palette.recommendedTokens.length <= 2) return;
+    if (token.source === 'manual') state.palette.manualTokens = state.palette.manualTokens.filter(t => t.id !== id);
+    else state.palette.removedByUser.push({ id: token.id, hex: token.hex, hsl: token.hsl });
+    state.token = null;
+    paletteChanged();
+  }
+
+  // ---- Ventana emergente junto a su botón ----
+  function placePopover(popover, button) {
+    const r = button.getBoundingClientRect();
+    const w = popover.offsetWidth;
+    const left = Core.clamp(r.right - w, 8, window.innerWidth - w - 8);
+    popover.style.left = left + 'px';
+    popover.style.top = Math.min(r.bottom + 6, window.innerHeight - popover.offsetHeight - 8) + 'px';
+  }
+
+  // ---- Wordmark de 64 × 8 con una fuente de 5 × 7 ----
+  function drawWordmark() {
+    const glyphs = {
+      P: ['11110', '10001', '10001', '11110', '10000', '10000', '10000'],
+      I: ['11111', '00100', '00100', '00100', '00100', '00100', '11111'],
+      X: ['10001', '10001', '01010', '00100', '01010', '10001', '10001'],
+      E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
+      L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
+      F: ['11111', '10000', '10000', '11110', '10000', '10000', '10000'],
+      O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+      R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
+      G: ['01110', '10001', '10000', '10111', '10001', '10001', '01111']
+    };
+    const wctx = $('wordmark').getContext('2d');
+    for (const [dx, dy, color] of [[1, 1, '#2f4a8f'], [0, 0, '#e9e9eb']]) {
+      let x = 0;
+      for (const ch of 'PIXEL FORGE') {
+        if (ch === ' ') { x += 4; continue; }
+        glyphs[ch].forEach((line, y) => [...line].forEach((bit, i) => {
+          if (bit === '1') { wctx.fillStyle = color; wctx.fillRect(x + i + dx, y + dy, 1, 1); }
+        }));
+        x += 6;
+      }
+    }
+  }
+
+  // ---- Eventos ----
+  function setTool(tool) {
+    if (tool === state.tool) return;
+    const leaving = state.tool === 'frame';
+    state.tool = tool;
+    if (tool === 'frame') enterFrame();
+    if (leaving) leaveFrame();
+    if (tool === 'paint' && !state.token) state.token = mostUsedToken();
+    refresh();
+  }
+
+  let playTimer = 0;
+  function stopPlay() {
+    clearTimeout(playTimer);
+    playTimer = 0;
+  }
+
+  function bind() {
+    $('openBtn').addEventListener('click', () => $('fileInput').click());
+    $('emptyOpen').addEventListener('click', () => $('fileInput').click());
+    $('fileInput').addEventListener('change', (event) => {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (file) loadBlob(file, file.name);
+    });
+    $('sampleBtn').addEventListener('click', () => setImage(sampleImage(), 'ejemplo'));
+
+    let dragDepth = 0;
+    const hasFiles = (event) => [...(event.dataTransfer?.types || [])].includes('Files');
+    window.addEventListener('dragenter', (event) => { if (hasFiles(event)) { dragDepth++; $('dropHint').hidden = false; } });
+    window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('dropHint').hidden = true; } });
+    window.addEventListener('dragover', (event) => { if (hasFiles(event)) event.preventDefault(); });
+    window.addEventListener('drop', (event) => {
+      dragDepth = 0;
+      $('dropHint').hidden = true;
+      const file = [...(event.dataTransfer?.files || [])].find(f => f.type.startsWith('image/'));
+      if (!file) return;
+      event.preventDefault();
+      loadBlob(file, file.name);
+    });
+    window.addEventListener('paste', (event) => {
+      const item = [...(event.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
+      const file = item && item.getAsFile();
+      if (file) loadBlob(file, file.name && file.name !== 'image.png' ? file.name : 'pegada');
+    });
+
+    $('viewSeg').addEventListener('click', (event) => {
+      const b = event.target.closest('[data-view]');
+      if (!b) return;
+      state.view = b.dataset.view;
+      layerDirty = true;
+      refreshChrome();
+      render();
+    });
+    $('compareBtn').addEventListener('click', () => {
+      state.compare = !state.compare;
+      refreshChrome();
+      render();
+    });
+
+    $('toolSeg').addEventListener('click', (event) => {
+      const b = event.target.closest('[data-tool]');
+      if (b) setTool(b.dataset.tool);
+    });
+    $('brushSeg').addEventListener('click', (event) => {
+      const b = event.target.closest('[data-brush]');
+      if (!b) return;
+      state.brush = Number(b.dataset.brush);
+      refreshChrome();
+    });
+    $('rotation').addEventListener('input', (event) => {
+      if (!state.draft) return;
+      state.draft.rotation = Number(event.target.value);
+      syncFrameControls();
+      render();
+    });
+    $('frameReset').addEventListener('click', () => {
+      if (!state.draft) return;
+      state.draft = identity();
+      syncFrameControls();
+      render();
+    });
+    $('frameApply').addEventListener('click', () => setTool('inspect'));
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && state.tool === 'frame' && !document.querySelector(':popover-open')) setTool('inspect');
+    });
+
+    view.addEventListener('pointerdown', (event) => {
+      if (state.tool === 'frame') return frameDown(event);
+      if (!state.recon || !BRUSH_TOOLS.has(state.tool) || event.button > 0) return;
+      event.preventDefault();
+      view.setPointerCapture(event.pointerId);
+      stroke = { last: null };
+      strokeAt(event);
+    });
+    view.addEventListener('pointermove', (event) => {
+      if (state.tool === 'frame') return frameMove(event);
+      if (stroke) strokeAt(event);
+    });
+    const endPointer = (event) => {
+      if (state.tool === 'frame') return frameUp(event);
+      stroke = null;
+    };
+    view.addEventListener('pointerup', endPointer);
+    view.addEventListener('pointercancel', endPointer);
+    view.addEventListener('click', (event) => {
+      if (state.tool === 'inspect' && state.recon) selectCell(event);
+    });
+
+    const splitter = $('splitter');
+    const moveSplit = (clientX) => {
+      const rect = $('frame').getBoundingClientRect();
+      state.split = Core.clamp((clientX - rect.left) / rect.width, 0, 1);
+      refreshChrome();
+      render();
+    };
+    splitter.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      splitter.setPointerCapture(event.pointerId);
+      moveSplit(event.clientX);
+    });
+    splitter.addEventListener('pointermove', (event) => { if (splitter.hasPointerCapture(event.pointerId)) moveSplit(event.clientX); });
+    splitter.addEventListener('keydown', (event) => {
+      const steps = { ArrowLeft: -0.05, ArrowDown: -0.05, ArrowRight: 0.05, ArrowUp: 0.05, PageDown: -0.25, PageUp: 0.25 };
+      if (event.key in steps) state.split = Core.clamp(state.split + steps[event.key], 0, 1);
+      else if (event.key === 'Home') state.split = 0;
+      else if (event.key === 'End') state.split = 1;
+      else return;
+      event.preventDefault();
+      refreshChrome();
+      render();
+    });
+
+    const gridInput = (changed) => {
+      const cols = Math.round(Number($('colsInput').value));
+      let rows = Math.round(Number($('rowsInput').value));
+      if (!(cols >= 1) || !(rows >= 1) || !state.source) return refreshGrid();
+      const current = state.recon || state;
+      if (changed === 'cols' && $('ratioLock').getAttribute('aria-pressed') === 'true' && current.cols) {
+        rows = Math.max(1, Math.round(cols * current.rows / current.cols));
+      } else if (changed === 'rows' && $('ratioLock').getAttribute('aria-pressed') === 'true' && current.rows) {
+        $('colsInput').value = String(Math.max(1, Math.round(rows * current.cols / current.rows)));
+      }
+      // Como mucho una celda por pixel de la imagen.
+      state.cols = Math.min(1024, state.source.width, Math.round(Number($('colsInput').value)));
+      state.rows = Math.min(1024, state.source.height, rows);
+      $('colsInput').value = String(state.cols);
+      $('rowsInput').value = String(state.rows);
+      state.auto = false;
+      state.detectError = null;
+      processSource(false);
+    };
+    $('colsInput').addEventListener('change', () => gridInput('cols'));
+    $('rowsInput').addEventListener('change', () => gridInput('rows'));
+    $('ratioLock').addEventListener('click', (event) => {
+      const b = event.currentTarget;
+      b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+    });
+    $('detectBtn').addEventListener('click', () => { if (state.source) processSource(true); });
+
+    $('swatches').addEventListener('click', (event) => {
+      const b = event.target.closest('[data-token]');
+      if (!b) return;
+      state.token = b.dataset.token;
+      refreshPalette();
+    });
+    $('swatches').addEventListener('pointerover', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      const b = event.target.closest('[data-token]');
+      const id = b ? b.dataset.token : null;
+      if (id === state.hover) return;
+      state.hover = id;
+      render();
+    });
+    $('swatches').addEventListener('pointerleave', () => { if (state.hover) { state.hover = null; render(); } });
+    let amountFrame = 0;
+    $('amount').addEventListener('input', (event) => {
+      state.palette.compressionAggression = 100 - Number(event.target.value);
+      cancelAnimationFrame(amountFrame);
+      amountFrame = requestAnimationFrame(paletteChanged);
+    });
+    $('addColorBtn').addEventListener('click', () => {
+      const picker = $('colorPicker');
+      const ink = tokenById(state.token);
+      if (ink) picker.value = ink.hex;
+      if (picker.showPicker) picker.showPicker(); else picker.click();
+    });
+    $('colorPicker').addEventListener('change', (event) => {
+      state.token = addManual(event.target.value);
+      paletteChanged();
+    });
+    $('colorMenu').addEventListener('click', (event) => {
+      const b = event.target.closest('[data-palette]');
+      if (!b) return;
+      $('colorMenu').hidePopover();
+      const action = b.dataset.palette;
+      if (action === 'remove') removeToken(state.token);
+      else if (action === 'restore') { state.palette.removedByUser = []; paletteChanged(); }
+      else if (action === 'import') $('paletteFile').click();
+      else if (action === 'export' && state.recon) download(new Blob([paletteHex()], { type: 'text/plain' }), `${state.name}-paleta.hex`);
+    });
+    $('paletteFile').addEventListener('change', async (event) => {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      Core.parsePaletteText(await file.text()).forEach(addManual);
+      paletteChanged();
+    });
+
+    $('cellClose').addEventListener('click', () => { state.selected = null; refreshCell(); render(); });
+    $('cellCandidates').addEventListener('click', (event) => {
+      const b = event.target.closest('[data-token]');
+      if (!b || !state.selected) return;
+      state.overrides.set(state.selected, tokenById(b.dataset.token).hex);
+      state.token = b.dataset.token;
+      revote();
+      refresh();
+    });
+    $('cellReset').addEventListener('click', () => {
+      state.overrides.delete(state.selected);
+      state.locked.delete(state.selected);
+      revote();
+      refresh();
+    });
+
+    document.querySelectorAll('[data-setting]').forEach(input => input.addEventListener('change', () => {
+      const key = input.dataset.setting;
+      state.settings[key] = input.type === 'checkbox' ? input.checked : Core.clamp(Number(input.value) || 0, 0, 100);
+      if (state.recon) { revote(); refresh(); }
+    }));
+    $('resetWeights').addEventListener('click', () => {
+      state.settings = { ...Core.DEFAULT_SETTINGS };
+      if (state.recon) { revote(); refresh(); }
+    });
+    $('clearEdits').addEventListener('click', () => {
+      state.overrides.clear();
+      state.locked.clear();
+      if (state.recon) { revote(); refresh(); }
+    });
+    $('processStep').addEventListener('input', (event) => {
+      stopPlay();
+      state.step = Number(event.target.value);
+      layerDirty = true;
+      refreshAdvanced();
+      refreshChrome();
+      render();
+    });
+    $('playBtn').addEventListener('click', () => {
+      stopPlay();
+      state.view = 'result';
+      state.compare = false;
+      const next = (i) => {
+        state.step = i;
+        layerDirty = true;
+        refreshAdvanced();
+        refreshChrome();
+        render();
+        if (i < STEPS.length - 1) playTimer = setTimeout(() => next(i + 1), 900);
+      };
+      next(0);
+    });
+
+    $('exportMenu').addEventListener('click', (event) => {
+      const scale = event.target.closest('[data-scale]');
+      if (scale) {
+        state.exportScale = Number(scale.dataset.scale);
+        refreshChrome();
+        return;
+      }
+      const b = event.target.closest('[data-export]');
+      if (!b) return;
+      exportAs(b.dataset.export);
+      $('exportMenu').hidePopover();
+    });
+    for (const [popover, button] of [['exportMenu', 'exportBtn'], ['about', 'aboutBtn'], ['colorMenu', 'colorMenuBtn']]) {
+      $(popover).addEventListener('toggle', (event) => { if (event.newState === 'open') placePopover($(popover), $(button)); });
+    }
+
+    new ResizeObserver(() => layout()).observe($('viewport'));
+  }
+
+  drawWordmark();
+  bind();
+  refresh();
+
+  // Modo sin conexión (sw.js). Los navegadores solo lo permiten servido por http(s).
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();

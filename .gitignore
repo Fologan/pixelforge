@@ -2,7 +2,7 @@
 .env
 .env.*
 !.env.example
-.claude/settings.local.json
+.claude/
 .vercel/
 
 # Dependencias y build
@@ -12,3 +12,7 @@ dist/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Material local de calibración y medición. Nunca se publica.
+.reference/
+bench/

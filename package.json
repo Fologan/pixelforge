@@ -1,0 +1,28 @@
+{
+  "name": "pixel-forge",
+  "version": "0.1.0-beta",
+  "private": true,
+  "description": "Convierte imágenes que imitan pixel art en pixel art real: un pixel por celda.",
+  "license": "MIT",
+  "main": "grid.js",
+  "exports": {
+    ".": "./grid.js",
+    "./core": "./core.js"
+  },
+  "bin": {
+    "pixelforge": "cli.js"
+  },
+  "files": [
+    "grid.js",
+    "core.js",
+    "cli.js",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
