@@ -431,7 +431,15 @@ const PixelForgeCore = (() => {
     }
 
     rawTokens.sort((a, b) => tokenPriority(b) - tokenPriority(a) || hslDistance(a.hsl, { h: 0, s: 0, l: 0 }) - hslDistance(b.hsl, { h: 0, s: 0, l: 0 }));
-    const chosen = rawTokens.slice(0, Math.min(desired, rawTokens.length));
+    // Los `desired` de más prioridad y, además, el mejor token de cada familia (colorFamily)
+    // que se quedó fuera: el recorte no deja sin blancos ni negros una imagen con muchos
+    // colores vivos.
+    const chosen = rawTokens.slice(0, desired);
+    const families = new Set(chosen.map(t => colorFamily(t.hsl)));
+    rawTokens.slice(desired).forEach(t => {
+      const family = colorFamily(t.hsl);
+      if (!families.has(family)) { families.add(family); chosen.push(t); }
+    });
     chosen.sort((a, b) => a.hsl.h - b.hsl.h || a.hsl.l - b.hsl.l);
 
     chosen.forEach((token, i) => {
@@ -465,9 +473,11 @@ const PixelForgeCore = (() => {
     ];
   }
 
+  // Color de un token para clasificar: `matchHex` si lo tiene (entradas de refinePalette, que
+  // apuntan al token final desde un color original), si no su `hex`.
   const tokenLab = new WeakMap();
   function labOf(token) {
-    if (!tokenLab.has(token)) tokenLab.set(token, rgbToOklab(hexToRgb(token.hex)));
+    if (!tokenLab.has(token)) tokenLab.set(token, rgbToOklab(hexToRgb(token.matchHex || token.hex)));
     return tokenLab.get(token);
   }
 
@@ -494,6 +504,132 @@ const PixelForgeCore = (() => {
     return best;
   }
 
+  // ---- Niveles ----
+  // Como los niveles de entrada de un editor de fotos, pero sobre la luminosidad: se mide el
+  // gris equivalente (0–255) de cada color, el gris con su misma L de OKLab. Lo que queda en
+  // `black` o por debajo pasa a negro puro; en `white` o por encima, a blanco puro; en medio,
+  // la luminosidad se estira linealmente y el tono y el croma (a, b de OKLab) se conservan.
+  const linear = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const delinear = (x) => 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.max(0, x) ** (1 / 2.4) - 0.055);
+  const grayOfL = (L) => delinear(clamp(L, 0, 1) ** 3);
+  const lOfGray = (v) => Math.cbrt(linear(clamp(v, 0, 255)));
+
+  function oklabToRgb([L, a, b]) {
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+    return {
+      r: clamp(delinear(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), 0, 255),
+      g: clamp(delinear(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), 0, 255),
+      b: clamp(delinear(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s), 0, 255)
+    };
+  }
+
+  const levelsActive = (levels) => Boolean(levels) && (levels.black > 0 || levels.white < 255);
+
+  function applyLevels(rgb, levels) {
+    if (!levelsActive(levels)) return rgb;
+    const lab = rgbToOklab(rgb);
+    const v = grayOfL(lab[0]);
+    if (v <= levels.black) return { r: 0, g: 0, b: 0 };
+    if (v >= levels.white) return { r: 255, g: 255, b: 255 };
+    return oklabToRgb([lOfGray((v - levels.black) / (levels.white - levels.black) * 255), lab[1], lab[2]]);
+  }
+
+  // ---- Familias de color ----
+  // Tiras de la paleta: grises por luz y el resto por tono; los cafés son los naranjas y
+  // amarillos oscuros.
+  const FAMILIES = [
+    ['negros', 'Negros'], ['grises', 'Grises'], ['blancos', 'Blancos'], ['rojos', 'Rojos'],
+    ['naranjas', 'Naranjas'], ['cafes', 'Cafés'], ['amarillos', 'Amarillos'], ['verdes', 'Verdes'],
+    ['cianes', 'Cianes'], ['azules', 'Azules'], ['violetas', 'Violetas'], ['rosas', 'Rosas']
+  ];
+
+  function colorFamily(hsl) {
+    if (isLowChroma(hsl)) return hsl.l < 20 ? 'negros' : hsl.l >= 85 ? 'blancos' : 'grises';
+    const h = hsl.h;
+    if (h >= 15 && h < 60 && hsl.l < 45) return 'cafes';
+    if (h < 15 || h >= 345) return 'rojos';
+    if (h < 45) return 'naranjas';
+    if (h < 70) return 'amarillos';
+    if (h < 165) return 'verdes';
+    if (h < 200) return 'cianes';
+    if (h < 260) return 'azules';
+    if (h < 300) return 'violetas';
+    return 'rosas';
+  }
+
+  // Paleta final a partir de los tokens de paletteFromColors:
+  // 1. Con `levels`, los niveles se aplican al color de cada token automático.
+  // 2. Los tokens que acaban con el mismo color se funden en uno.
+  // 3. En cada familia con límite en `familyLimits`, se funden los dos colores más parecidos
+  //    (OKLab) hasta quedar en el límite; sobrevive el color del que cubre más celdas.
+  // Los tokens manuales no cambian de color ni se funden. Devuelve:
+  // - tokens: los tokens finales (id y datos del token original con más celdas, color final,
+  //   familia, `members` = tokens originales que reúne);
+  // - match: una entrada por token original con el id y el color de su token final y su
+  //   color original en `matchHex`, para que voteGrid lleve cada celda al token final de su
+  //   color original;
+  // - families: por familia presente, cuántos colores tiene antes de reducir y cuántos quedan.
+  function refinePalette(tokens, { levels = null, familyLimits = {} } = {}) {
+    const byHex = new Map();
+    const groups = [];
+    tokens.forEach(t => {
+      const manual = t.source === 'manual';
+      const hex = manual ? t.hex : rgbToHex(applyLevels(hexToRgb(t.hex), levels));
+      const same = !manual && byHex.get(hex);
+      if (same) {
+        same.members.push(t);
+        same.count += t.count || 0;
+        if ((t.count || 0) > (same.rep.count || 0)) same.rep = t;
+        return;
+      }
+      const g = { hex, members: [t], count: t.count || 0, rep: t, manual };
+      if (!manual) byHex.set(hex, g);
+      groups.push(g);
+    });
+    groups.forEach(g => {
+      const rgb = hexToRgb(g.hex);
+      g.hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+      g.lab = rgbToOklab(rgb);
+      g.family = colorFamily(g.hsl);
+    });
+
+    const families = [];
+    for (const [key, label] of FAMILIES) {
+      const live = groups.filter(g => g.family === key);
+      if (!live.length) continue;
+      const auto = live.filter(g => !g.manual);
+      const available = auto.length;
+      const limit = clamp(Math.round(familyLimits[key] ?? available), 1, Math.max(1, available));
+      while (auto.length > limit) {
+        let bi = 0, bj = 1, bd = Infinity;
+        for (let i = 0; i < auto.length; i++) {
+          for (let j = i + 1; j < auto.length; j++) {
+            const a = auto[i].lab, b = auto[j].lab;
+            const d = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+            if (d < bd) { bd = d; bi = i; bj = j; }
+          }
+        }
+        const [keep, gone] = auto[bi].count >= auto[bj].count ? [auto[bi], auto[bj]] : [auto[bj], auto[bi]];
+        keep.members.push(...gone.members);
+        keep.count += gone.count;
+        auto.splice(auto.indexOf(gone), 1);
+        groups.splice(groups.indexOf(gone), 1);
+      }
+      families.push({ key, label, available, count: auto.length });
+    }
+
+    const out = groups.map(g => ({
+      ...g.rep, hex: g.hex, hsl: g.hsl, count: g.count, family: g.family,
+      hueColumn: g.manual ? g.rep.hueColumn : paletteColumn(g.hsl, 'Brutal'),
+      lightnessRow: Math.floor(g.hsl.l / 10),
+      members: g.members.map(m => ({ id: m.id, hex: m.hex, hsl: m.hsl }))
+    }));
+    const match = out.flatMap(t => t.members.map(m => ({ id: t.id, hex: t.hex, hsl: t.hsl, matchHex: m.hex })));
+    return { tokens: out, match, families };
+  }
+
   function sharedSelfToken(a, b) {
     if (!a || !b) return null;
     return a.selfToken === b.selfToken ? a.selfToken : null;
@@ -504,7 +640,9 @@ const PixelForgeCore = (() => {
   // 'fila,col' → hex. Devuelve la lista de pixeles.
   // `locked` (opcional): claves "fila,col" de celdas protegidas. Su resultado final es su
   // SelfToken, sin capas de voto; siguen aportando su SelfToken a los vecinos.
-  function voteGrid(colors, rows, cols, { overrides, tokens, settings, locked }) {
+  // `match` (opcional, de refinePalette): con qué se clasifica el color de cada celda. Un
+  // override se clasifica siempre contra el color final de los tokens.
+  function voteGrid(colors, rows, cols, { overrides, tokens, settings, locked, match }) {
     const byId = new Map(tokens.map(t => [t.id, t]));
     const grid = [];
     const getPixel = (row, col) => (row < 0 || col < 0 || row >= rows || col >= cols ? null : grid[row * cols + col] || null);
@@ -516,7 +654,7 @@ const PixelForgeCore = (() => {
         const avg = colors[row * cols + col];
         const overrideColorPixel = (overrides && overrides.get(row + ',' + col)) || null;
         const source = overrideColorPixel ? hexToRgb(overrideColorPixel) : avg;
-        const selfToken = closestToken(tokens, source);
+        const selfToken = closestToken(overrideColorPixel || !match ? tokens : match, source);
         grid.push({
           id,
           row,
@@ -585,6 +723,10 @@ const PixelForgeCore = (() => {
 
   // Valores por defecto de la app (pesos de pixel-forge-spec.md, sección 6).
   const DEFAULT_PALETTE = { hueGranularity: 'Brutal', compressionAggression: 66 };
+  // Niveles por defecto: los dos puntos un poco despegados de los extremos, para que los
+  // casi negros y los casi blancos queden en un solo negro y un solo blanco. target: dónde se
+  // aplican, 'image' (colores de las celdas, antes de la paleta) o 'palette' (tokens).
+  const DEFAULT_LEVELS = { black: 30, white: 230, target: 'image' };
   const DEFAULT_SETTINGS = {
     enableCardinal: true,
     enableChain: true,
@@ -599,9 +741,10 @@ const PixelForgeCore = (() => {
   };
 
   return {
-    clamp, mod, rgbToHex, hexToRgb, rgbToHsl, rgbToOklab, hslChroma, hslDistance, kMeansHsl, computeVote,
+    clamp, mod, rgbToHex, hexToRgb, rgbToHsl, rgbToOklab, oklabToRgb, hslChroma, hslDistance, kMeansHsl, computeVote,
     cellColors, artRgba, detectAndReconstruct, paletteColumn, makeToken, paletteFromColors, closestToken, tokenDistanceOklab,
-    voteGrid, parsePaletteText, DEFAULT_PALETTE, DEFAULT_SETTINGS
+    applyLevels, colorFamily, refinePalette, FAMILIES,
+    voteGrid, parsePaletteText, DEFAULT_PALETTE, DEFAULT_SETTINGS, DEFAULT_LEVELS
   };
 })();
 

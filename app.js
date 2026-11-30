@@ -25,7 +25,9 @@
     detectError: null,
     reconError: null,
     recon: null,
-    palette: { ...Core.DEFAULT_PALETTE, predefinedTokens: [], recommendedTokens: [], manualTokens: [], removedByUser: [] },
+    palette: { ...Core.DEFAULT_PALETTE, predefinedTokens: [], recommendedTokens: [], manualTokens: [], removedByUser: [], familyLimits: {}, families: [] },
+    levels: { ...Core.DEFAULT_LEVELS },
+    match: null,
     settings: { ...Core.DEFAULT_SETTINGS },
     overrides: new Map(),
     locked: new Set(),
@@ -132,7 +134,7 @@
     }
     state.cols = r.cols;
     state.rows = r.rows;
-    state.recon = { ...r, colors: Core.cellColors(r.rgba) };
+    state.recon = { ...r, raw: Core.cellColors(r.rgba) };
     regeneratePalette();
     revote();
     refresh();
@@ -145,9 +147,15 @@
     return { cols, rows: Math.min(height, Math.max(1, Math.round(cols * height / width))) };
   }
 
+  // Paleta: niveles sobre los colores de las celdas (modo imagen) o sobre los tokens (modo
+  // paleta), paleta automática, fusión de iguales y reducción por familia.
   function regeneratePalette() {
+    const onImage = state.levels.target === 'image';
+    state.recon.colors = onImage ? state.recon.raw.map(c => Core.applyLevels(c, state.levels)) : state.recon.raw;
     const { predefinedTokens, recommendedTokens } = Core.paletteFromColors(state.recon.colors, state.palette);
-    Object.assign(state.palette, { predefinedTokens, recommendedTokens });
+    const refined = Core.refinePalette(recommendedTokens, { levels: onImage ? null : state.levels, familyLimits: state.palette.familyLimits });
+    Object.assign(state.palette, { predefinedTokens, recommendedTokens: refined.tokens, families: refined.families });
+    state.match = refined.match;
     if (!tokenById(state.token)) state.token = null;
     if (state.hover && !tokenById(state.hover)) state.hover = null;
   }
@@ -158,7 +166,8 @@
       overrides: state.overrides,
       tokens: state.palette.recommendedTokens,
       settings: state.settings,
-      locked: state.locked
+      locked: state.locked,
+      match: state.match
     });
     if (!state.token) state.token = mostUsedToken();
     layerDirty = true;
@@ -243,6 +252,7 @@
     state.selected = null;
     state.palette.manualTokens = [];
     state.palette.removedByUser = [];
+    state.palette.familyLimits = {};
     state.token = null;
     if (state.tool === 'frame') {
       view.removeEventListener('wheel', onWheel);
@@ -725,34 +735,66 @@
     note.hidden = !text;
   }
 
-  function sortedTokens() {
-    const low = (t) => Core.hslChroma(t.hsl) < 8;
-    return state.palette.recommendedTokens.slice().sort((a, b) =>
-      (low(b) - low(a)) || (low(a) ? a.hsl.l - b.hsl.l : a.hsl.h - b.hsl.h || a.hsl.l - b.hsl.l));
-  }
-
   const hslText = (hsl) => `H ${Math.round(hsl.h)} · S ${Math.round(hsl.s)} · L ${Math.round(hsl.l)}`;
 
+  function swatchButton(token, usage) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch' + (usage.has(token.id) ? '' : ' unused');
+    b.style.background = token.hex;
+    b.dataset.token = token.id;
+    b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', String(token.id === state.token));
+    const n = usage.get(token.id) || 0;
+    const joined = token.members && token.members.length > 1 ? ` · reúne ${token.members.length}` : '';
+    b.title = `${token.id} · ${token.hex.toUpperCase()} · ${hslText(token.hsl)} · ${n} ${n === 1 ? 'celda' : 'celdas'}${joined}`;
+    b.setAttribute('aria-label', b.title);
+    return b;
+  }
+
+  // Una tira por familia: nombre, cuántos colores quedan y un slider que solo reduce (su
+  // máximo es lo que dio la paleta automática). Las filas se reutilizan para no cortar el
+  // arrastre de un slider mientras se repinta.
   function refreshPalette() {
     const usage = tokenUsage();
     const box = $('swatches');
-    box.replaceChildren(...sortedTokens().map(token => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'swatch' + (usage.has(token.id) ? '' : ' unused');
-      b.style.background = token.hex;
-      b.dataset.token = token.id;
-      b.setAttribute('role', 'option');
-      b.setAttribute('aria-selected', String(token.id === state.token));
-      const n = usage.get(token.id) || 0;
-      b.title = `${token.id} · ${token.hex.toUpperCase()} · ${hslText(token.hsl)} · ${n} ${n === 1 ? 'celda' : 'celdas'}`;
-      b.setAttribute('aria-label', b.title);
-      return b;
-    }));
+    const rows = new Map([...box.children].map(row => [row.dataset.family, row]));
+    const order = [];
+    for (const fam of state.palette.families) {
+      let row = rows.get(fam.key);
+      if (!row) {
+        row = document.createElement('div');
+        row.className = 'family';
+        row.dataset.family = fam.key;
+        row.innerHTML = '<div class="family-head"><span class="name"></span><output></output><input type="range" min="1" step="1" /></div><div class="swatches"></div>';
+      }
+      const tokens = state.palette.recommendedTokens.filter(t => t.family === fam.key).sort((a, b) => a.hsl.l - b.hsl.l);
+      row.querySelector('.name').textContent = fam.label;
+      row.querySelector('output').textContent = String(tokens.length);
+      const slider = row.querySelector('input');
+      slider.max = String(fam.available);
+      slider.value = String(fam.count);
+      slider.hidden = fam.available < 2;
+      slider.setAttribute('aria-label', `Colores de ${fam.label}: a la izquierda para reducir`);
+      row.querySelector('.swatches').replaceChildren(...tokens.map(t => swatchButton(t, usage)));
+      order.push(row);
+    }
+    box.replaceChildren(...order);
     $('colorCount').textContent = String(state.palette.recommendedTokens.length);
     $('amount').value = String(100 - state.palette.compressionAggression);
     const ink = tokenById(state.token);
     $('ink').style.background = ink ? ink.hex : 'transparent';
+  }
+
+  function refreshLevels() {
+    const { black, white, target } = state.levels;
+    $('levelBlack').value = String(black);
+    $('levelWhite').value = String(white);
+    $('levelBlackOut').textContent = String(black);
+    $('levelWhiteOut').textContent = String(white);
+    $('levelsCutBlack').style.width = `calc((100% - 14px) * ${black / 255})`;
+    $('levelsCutWhite').style.width = `calc((100% - 14px) * ${(255 - white) / 255})`;
+    document.querySelectorAll('#levelsTarget [data-target]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.target === target)));
   }
 
   function refreshCell() {
@@ -861,6 +903,7 @@
     } else {
       $('cellSec').hidden = true;
     }
+    refreshLevels();
     refreshAdvanced();
     refreshChrome();
     layout();
@@ -942,7 +985,8 @@
       source: { name: state.name, width: state.original.width, height: state.original.height, reducedBy: state.reducedBy, transform: state.transform },
       grid: { cols, rows, auto: state.auto, detection: state.detection && { ...state.detection, cutsX: undefined, cutsY: undefined } },
       settings: state.settings,
-      palette: state.palette.recommendedTokens.map(({ id, hex, hsl, hueColumn, lightnessRow, source }) => ({ id, hex, hsl, hueColumn, lightnessRow, source })),
+      levels: state.levels,
+      palette: state.palette.recommendedTokens.map(({ id, hex, hsl, family, source, members }) => ({ id, hex, hsl, family, source, members: members && members.map(m => m.hex) })),
       pixels: state.grid.map(p => ({
         id: p.id, row: p.row, col: p.col,
         colorPromedioPixel: Core.rgbToHex(p.colorPromedioPixel),
@@ -975,7 +1019,7 @@
     const token = tokenById(id);
     if (!token || state.palette.recommendedTokens.length <= 2) return;
     if (token.source === 'manual') state.palette.manualTokens = state.palette.manualTokens.filter(t => t.id !== id);
-    else state.palette.removedByUser.push({ id: token.id, hex: token.hex, hsl: token.hsl });
+    else state.palette.removedByUser.push(...(token.members || [token]).map(({ id, hex, hsl }) => ({ id, hex, hsl })));
     state.token = null;
     paletteChanged();
   }
@@ -1195,6 +1239,36 @@
       state.palette.compressionAggression = 100 - Number(event.target.value);
       cancelAnimationFrame(amountFrame);
       amountFrame = requestAnimationFrame(paletteChanged);
+    });
+    $('swatches').addEventListener('input', (event) => {
+      const row = event.target.closest('.family');
+      if (!row || event.target.type !== 'range') return;
+      state.palette.familyLimits[row.dataset.family] = Number(event.target.value);
+      cancelAnimationFrame(amountFrame);
+      amountFrame = requestAnimationFrame(paletteChanged);
+    });
+    // Niveles: las manijas no se cruzan (negro < blanco).
+    const levelInput = (which) => {
+      const v = Number($(which === 'black' ? 'levelBlack' : 'levelWhite').value);
+      if (which === 'black') state.levels.black = Math.min(v, state.levels.white - 1);
+      else state.levels.white = Math.max(v, state.levels.black + 1);
+      refreshLevels();
+      cancelAnimationFrame(amountFrame);
+      amountFrame = requestAnimationFrame(paletteChanged);
+    };
+    $('levelBlack').addEventListener('input', () => levelInput('black'));
+    $('levelWhite').addEventListener('input', () => levelInput('white'));
+    $('levelsTarget').addEventListener('click', (event) => {
+      const b = event.target.closest('[data-target]');
+      if (!b || b.dataset.target === state.levels.target) return;
+      state.levels.target = b.dataset.target;
+      refreshLevels();
+      paletteChanged();
+    });
+    $('levelsReset').addEventListener('click', () => {
+      state.levels = { ...Core.DEFAULT_LEVELS, target: state.levels.target };
+      refreshLevels();
+      paletteChanged();
     });
     $('addColorBtn').addEventListener('click', () => {
       const picker = $('colorPicker');

@@ -40,7 +40,14 @@ para usarse sin conexión (`sw.js`).
 Sobre el resultado: inspeccionar una celda (su color, su token y el voto por capas), pintar,
 proteger (la celda conserva su color y sale del voto), borrar retoques y encuadrar (mover,
 escalar y rotar la imagen antes de procesarla). La vista de confianza y el comparador con el
-original ayudan a revisar. En «Avanzado» están las capas, las guardas, los pesos y la
+original ayudan a revisar.
+
+Colores: los niveles (punto negro y punto blanco) igualan los casi negros y los casi blancos y
+suben el contraste; se aplican a la imagen, antes de sacar la paleta, o a la paleta ya
+sacada. La paleta se muestra en tiras por familia (negros, blancos, grises y cada tono), y
+el slider de cada tira reduce sus colores fundiendo los más parecidos.
+
+En «Avanzado» están las capas, las guardas, los pesos y la
 repetición del proceso paso a paso. Se exporta en PNG (tamaño nativo o ampliado), SVG, JSON
 del modelo y paleta `.hex`; la paleta se importa desde `.hex`, `.gpl`, `.txt` o `.json`.
 

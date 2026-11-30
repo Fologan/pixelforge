@@ -156,12 +156,27 @@
           <button id="addColorBtn" class="btn icon ghost" type="button" aria-label="Añadir color" title="Añadir color"><svg class="i"><use href="#i-plus" /></svg></button>
           <button id="colorMenuBtn" class="btn icon ghost" type="button" popovertarget="colorMenu" aria-label="Opciones de la paleta" title="Opciones de la paleta"><svg class="i"><use href="#i-more" /></svg></button>
         </div>
-        <div id="swatches" class="swatches" role="listbox" aria-label="Paleta"></div>
+        <div class="levels">
+          <div class="levels-head">
+            <span title="Lo que queda bajo el punto negro sale negro puro; sobre el blanco, blanco puro. Más al centro, más contraste.">Niveles</span>
+            <div id="levelsTarget" class="seg mini" role="radiogroup" aria-label="Aplicar los niveles en">
+              <button type="button" role="radio" data-target="image" aria-checked="true" title="Sobre los colores de las celdas, antes de sacar la paleta">Imagen</button>
+              <button type="button" role="radio" data-target="palette" aria-checked="false" title="Sobre la paleta ya sacada">Paleta</button>
+            </div>
+          </div>
+          <div id="levelsTrack" class="levels-track">
+            <i id="levelsCutBlack" class="cut black"></i><i id="levelsCutWhite" class="cut white"></i>
+            <input id="levelBlack" type="range" min="0" max="255" step="1" aria-label="Punto negro" />
+            <input id="levelWhite" type="range" min="0" max="255" step="1" aria-label="Punto blanco" />
+          </div>
+          <div class="levels-values"><output id="levelBlackOut"></output><button id="levelsReset" class="btn ghost small" type="button">Por defecto</button><output id="levelWhiteOut"></output></div>
+        </div>
         <label class="amount">
           <span>Menos</span>
           <input id="amount" type="range" min="0" max="99" step="1" aria-label="Cantidad de colores" />
           <span>Más</span>
         </label>
+        <div id="swatches" class="families" role="listbox" aria-label="Paleta"></div>
       </section>
 
       <section id="cellSec" class="sec" aria-labelledby="cellTitle" hidden>

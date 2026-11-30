@@ -197,3 +197,66 @@ test('detectAndReconstruct reconstruye con el grid detectado, el dado o el de re
   assert.equal(failed.detectError, 'imagen demasiado grande');
   assert.deepEqual([failed.recon.cols, failed.recon.rows], [8, 6]);
 });
+
+test('niveles: bajo el punto negro sale negro puro, sobre el blanco sale blanco puro', () => {
+  const { applyLevels } = require('../core.js');
+  const levels = { black: 30, white: 230 };
+  assert.deepEqual(applyLevels({ r: 20, g: 18, b: 30 }, levels), { r: 0, g: 0, b: 0 });
+  assert.deepEqual(applyLevels({ r: 10, g: 10, b: 10 }, levels), { r: 0, g: 0, b: 0 });
+  assert.deepEqual(applyLevels({ r: 255, g: 243, b: 176 }, levels), { r: 255, g: 255, b: 255 });
+  // En medio: más contraste, mismo tono.
+  const dark = applyLevels({ r: 80, g: 80, b: 80 }, levels), light = applyLevels({ r: 180, g: 180, b: 180 }, levels);
+  assert.ok(dark.r < 80 && light.r > 180);
+  const red = applyLevels({ r: 200, g: 60, b: 50 }, levels);
+  assert.ok(red.r > red.g && red.r > red.b);
+  // Sin niveles (0 y 255) el color no cambia.
+  assert.deepEqual(applyLevels({ r: 12, g: 34, b: 56 }, { black: 0, white: 255 }), { r: 12, g: 34, b: 56 });
+});
+
+test('familias: negros, blancos, grises y tonos', () => {
+  const { colorFamily, hexToRgb } = require('../core.js');
+  const fam = (hex) => { const c = hexToRgb(hex); return colorFamily(rgbToHsl(c.r, c.g, c.b)); };
+  assert.equal(fam('#1a1c2c'), 'negros');
+  assert.equal(fam('#f4f4f4'), 'blancos');
+  assert.equal(fam('#808080'), 'grises');
+  assert.equal(fam('#ffd85a'), 'amarillos');
+  assert.equal(fam('#6b4426'), 'cafes');
+  assert.equal(fam('#3050c0'), 'azules');
+  assert.equal(fam('#c8463b'), 'rojos');
+});
+
+test('refinePalette: con niveles, los casi negros se funden en un negro y sus celdas lo siguen', () => {
+  const { refinePalette, makeToken, voteGrid, hexToRgb } = require('../core.js');
+  const auto = (hex, id, count) => ({ ...makeToken(hex, id, 'auto', 'Brutal'), count });
+  const tokens = [auto('#0a0a0a', 'N1', 5), auto('#1a1a24', 'N2', 9), auto('#c8463b', 'R1', 4), auto('#f6f6f0', 'B1', 3)];
+  const { tokens: out, match } = refinePalette(tokens, { levels: { black: 30, white: 230 } });
+  const black = out.filter(t => t.hex === '#000000');
+  assert.equal(black.length, 1);
+  assert.equal(black[0].id, 'N2');
+  assert.deepEqual(black[0].members.map(m => m.id).sort(), ['N1', 'N2']);
+  assert.equal(out.find(t => t.id === 'B1').hex, '#ffffff');
+  assert.equal(match.length, 4);
+  // Las celdas van al token final de su color original.
+  const colors = ['#0b0b0b', '#1b1b25', '#c8463b', '#f5f5ef'].map(hexToRgb);
+  const settings = { enableCardinal: false, enableChain: false, enableDiagonal: false, enableTopologyGuard: false, enableAccentGuard: false, selfWeight: 60, bonusWeight: 20, chainWeight: 5, diagonalWeight: 20, diagonalReinforcement: 5 };
+  const grid = voteGrid(colors, 1, 4, { overrides: new Map(), tokens: out, settings, match });
+  assert.deepEqual(grid.map(p => p.finalToken), ['N2', 'N2', 'R1', 'B1']);
+});
+
+test('refinePalette: el límite de una familia funde sus colores más parecidos y respeta los manuales', () => {
+  const { refinePalette, makeToken } = require('../core.js');
+  const auto = (hex, id, count) => ({ ...makeToken(hex, id, 'auto', 'Brutal'), count });
+  const yellows = [auto('#ffd85a', 'Y1', 10), auto('#ffda5e', 'Y2', 2), auto('#ffe28a', 'Y3', 6), auto('#fff0b0', 'Y4', 1)];
+  const manual = makeToken('#ffe000', 'Manual_FFE000', 'manual', 'Brutal');
+  const all = [...yellows, auto('#3050c0', 'A1', 5), manual];
+  const free = refinePalette(all);
+  assert.deepEqual(free.families.find(f => f.key === 'amarillos'), { key: 'amarillos', label: 'Amarillos', available: 4, count: 4 });
+  const { tokens, families } = refinePalette(all, { familyLimits: { amarillos: 2 } });
+  const ys = tokens.filter(t => t.family === 'amarillos' && t.source !== 'manual');
+  assert.equal(ys.length, 2);
+  assert.equal(families.find(f => f.key === 'amarillos').count, 2);
+  // Y1 y Y2 son casi iguales: sobrevive Y1, que cubre más celdas.
+  assert.ok(ys.some(t => t.id === 'Y1' && t.hex === '#ffd85a' && t.members.some(m => m.id === 'Y2')));
+  assert.ok(tokens.some(t => t.id === 'Manual_FFE000' && t.hex === '#ffe000'));
+  assert.ok(tokens.some(t => t.id === 'A1'));
+});
