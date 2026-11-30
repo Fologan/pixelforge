@@ -547,6 +547,9 @@ const PixelForgeCore = (() => {
 
   function colorFamily(hsl) {
     if (isLowChroma(hsl)) return hsl.l < 20 ? 'negros' : hsl.l >= 85 ? 'blancos' : 'grises';
+    // Un casi negro con algo de tinte (mezcla de un contorno oscuro con su vecino) es un
+    // negro; un oscuro saturado, como un verde profundo, sigue en su tono.
+    if (hsl.l < 20 && hslChroma(hsl) < 16) return 'negros';
     const h = hsl.h;
     if (h >= 15 && h < 60 && hsl.l < 45) return 'cafes';
     if (h < 15 || h >= 345) return 'rojos';

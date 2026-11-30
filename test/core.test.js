@@ -217,6 +217,8 @@ test('familias: negros, blancos, grises y tonos', () => {
   const { colorFamily, hexToRgb } = require('../core.js');
   const fam = (hex) => { const c = hexToRgb(hex); return colorFamily(rgbToHsl(c.r, c.g, c.b)); };
   assert.equal(fam('#1a1c2c'), 'negros');
+  assert.equal(fam('#2d1522'), 'negros');
+  assert.equal(fam('#074822'), 'verdes');
   assert.equal(fam('#f4f4f4'), 'blancos');
   assert.equal(fam('#808080'), 'grises');
   assert.equal(fam('#ffd85a'), 'amarillos');
