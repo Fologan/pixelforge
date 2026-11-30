@@ -435,9 +435,9 @@ const PixelForgeCore = (() => {
     // que se quedó fuera: el recorte no deja sin blancos ni negros una imagen con muchos
     // colores vivos.
     const chosen = rawTokens.slice(0, desired);
-    const families = new Set(chosen.map(t => colorFamily(t.hsl)));
+    const families = new Set(chosen.map(t => colorFamily(t.hex)));
     rawTokens.slice(desired).forEach(t => {
-      const family = colorFamily(t.hsl);
+      const family = colorFamily(t.hex);
       if (!families.has(family)) { families.add(family); chosen.push(t); }
     });
     chosen.sort((a, b) => a.hsl.h - b.hsl.h || a.hsl.l - b.hsl.l);
@@ -545,11 +545,15 @@ const PixelForgeCore = (() => {
     ['cianes', 'Cianes'], ['azules', 'Azules'], ['violetas', 'Violetas'], ['rosas', 'Rosas']
   ];
 
-  function colorFamily(hsl) {
+  // Familia de un color (hex). Todo lo que se ve más oscuro que DARK_L (luminosidad OKLab;
+  // 0,30 es un gris de 47) va a los negros aunque tenga tono: un contorno oscuro con tinte
+  // es un negro. Un oscuro que aún se ve de color, como un verde profundo, sigue en su tono.
+  const DARK_L = 0.30;
+  function colorFamily(hex) {
+    const rgb = hexToRgb(hex);
+    const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+    if (rgbToOklab(rgb)[0] < DARK_L) return 'negros';
     if (isLowChroma(hsl)) return hsl.l < 20 ? 'negros' : hsl.l >= 85 ? 'blancos' : 'grises';
-    // Un casi negro con algo de tinte (mezcla de un contorno oscuro con su vecino) es un
-    // negro; un oscuro saturado, como un verde profundo, sigue en su tono.
-    if (hsl.l < 20 && hslChroma(hsl) < 16) return 'negros';
     const h = hsl.h;
     if (h >= 15 && h < 60 && hsl.l < 45) return 'cafes';
     if (h < 15 || h >= 345) return 'rojos';
@@ -595,7 +599,7 @@ const PixelForgeCore = (() => {
       const rgb = hexToRgb(g.hex);
       g.hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
       g.lab = rgbToOklab(rgb);
-      g.family = colorFamily(g.hsl);
+      g.family = colorFamily(g.hex);
     });
 
     const families = [];
