@@ -45,7 +45,7 @@ original ayudan a revisar.
 Colores: la paleta sale sola y se muestra en tiras por familia (negros, blancos, grises y cada
 tono). Además de los colores más frecuentes, incluye todo color con presencia que quedaría
 lejos de la paleta, para que un tono minoritario (los magentas de una galaxia sobre un fondo
-azul) no desaparezca. El botón «Avanzada» agrega los niveles (punto negro y punto blanco, que
+azul) no desaparezca. El botón «Familias» agrupa la paleta en tiras y agrega los niveles (punto negro y punto blanco, que
 igualan los casi negros y los casi blancos y suben el contraste, sobre la imagen o sobre la
 paleta) y un slider por tira que reduce sus colores fundiendo los más parecidos. Imagen y
 paleta guardan cada una sus ajustes, y la app los recuerda entre visitas.
