@@ -264,3 +264,27 @@ test('refinePalette: el límite de una familia funde sus colores más parecidos 
   assert.ok(tokens.some(t => t.id === 'Manual_FFE000' && t.hex === '#ffe000'));
   assert.ok(tokens.some(t => t.id === 'A1'));
 });
+
+test('paletteFromColors: un tono minoritario sobre un fondo del mismo matiz no desaparece', () => {
+  const { paletteFromColors, rgbToOklab, hexToRgb, DEFAULT_PALETTE } = require('../core.js');
+  // Como una galaxia sobre el espacio: en cada matiz de 250° a 340° hay un fondo casi negro
+  // (mayoría) y un magenta vivo (minoría), y cada columna de tono se queda con el fondo.
+  const hsl = (h, s, l) => {
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+    const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) };
+  };
+  const colors = [];
+  for (let h = 250; h <= 340; h += 2) {
+    for (let i = 0; i < 300; i++) colors.push(hsl(h, 0.9, 0.06 + (i % 5) * 0.01));
+    for (let i = 0; i < 30; i++) colors.push(hsl(h, 0.6, 0.42 + (i % 6) * 0.02));
+  }
+  for (let h = 0; h < 240; h += 8) for (let i = 0; i < 150; i++) colors.push(hsl(h, 0.9, 0.5));
+  const { recommendedTokens } = paletteFromColors(colors, { ...DEFAULT_PALETTE, manualTokens: [], removedByUser: [] });
+  const target = rgbToOklab(hsl(300, 0.6, 0.47));
+  const nearest = Math.min(...recommendedTokens.map(t => {
+    const lab = rgbToOklab(hexToRgb(t.hex));
+    return Math.hypot(lab[0] - target[0], lab[1] - target[1], lab[2] - target[2]);
+  }));
+  assert.ok(nearest < 0.08, `el magenta quedó a ${nearest.toFixed(3)} del token más cercano`);
+});

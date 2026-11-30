@@ -387,6 +387,51 @@ const PixelForgeCore = (() => {
     return out;
   }
 
+  // Cobertura de la paleta: ningún color con presencia queda lejos de todos los tokens.
+  // Las columnas de tono son finas y cada una aporta pocos clusters, así que un tono
+  // minoritario repartido en varias columnas (los magentas de una galaxia sobre un fondo azul
+  // oscuro del mismo matiz) se funde con el fondo. Mientras haya un grupo de celdas a más de
+  // COVER_FAR (OKLab) de todo token —los quitados por el usuario cuentan como cubiertos— y
+  // ese grupo reúna al menos COVER_MASS del total, se agrega su color medio como token. El
+  // grupo es la celda lejana con más celdas lejanas a menos de COVER_RADIUS, y esas vecinas.
+  // El radio no depende del umbral: un degradado (el rojo de una nave, de #e00000 a #a00000)
+  // tiene que juntar masa aunque ninguna de sus celdas se repita.
+  const COVER_FAR = 0.08;
+  const COVER_RADIUS = 0.05;
+  const COVER_MASS = 0.002;
+  const COVER_MAX = 16;
+  function coverColors(sampleColors, tokens, removed) {
+    const step = Math.max(1, Math.floor(sampleColors.length / 20000));
+    const cells = [];
+    for (let i = 0; i < sampleColors.length; i += step) cells.push({ rgb: sampleColors[i], lab: rgbToOklab(sampleColors[i]) });
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const nearest = new Float64Array(cells.length).fill(Infinity);
+    const cover = (lab) => cells.forEach((c, i) => { nearest[i] = Math.min(nearest[i], dist(c.lab, lab)); });
+    tokens.concat(removed).forEach(t => cover(rgbToOklab(hexToRgb(t.hex))));
+    const mass = Math.max(12, cells.length * COVER_MASS);
+    const added = [];
+    while (added.length < COVER_MAX) {
+      const far = cells.filter((c, i) => nearest[i] > COVER_FAR);
+      if (far.length < mass) break;
+      const pick = Math.max(1, Math.floor(far.length / 300));
+      const probe = Math.max(1, Math.floor(far.length / 1500));
+      let center = null;
+      let best = 0;
+      for (let i = 0; i < far.length; i += pick) {
+        let n = 0;
+        for (let j = 0; j < far.length; j += probe) if (dist(far[i].lab, far[j].lab) <= COVER_RADIUS) n++;
+        if (n * probe > best) { best = n * probe; center = far[i]; }
+      }
+      if (best < mass) break;
+      const group = far.filter(c => dist(c.lab, center.lab) <= COVER_RADIUS);
+      const rgb = meanRgb(group);
+      const r = { r: Math.round(rgb.r), g: Math.round(rgb.g), b: Math.round(rgb.b) };
+      added.push({ rgb: r, count: group.length * step });
+      cover(rgbToOklab(r));
+    }
+    return added;
+  }
+
   // Paleta automática: columnas de tono (o bandas de luz para los grises), k-means HSL
   // por columna y recorte por prioridad. palette = { hueGranularity, compressionAggression,
   // manualTokens, removedByUser }. Devuelve los tokens predefinidos y los recomendados.
@@ -439,6 +484,10 @@ const PixelForgeCore = (() => {
     rawTokens.slice(desired).forEach(t => {
       const family = colorFamily(t.hex);
       if (!families.has(family)) { families.add(family); chosen.push(t); }
+    });
+    coverColors(sampleColors, chosen, palette.removedByUser || []).forEach(({ rgb, count }) => {
+      const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+      chosen.push({ id: '', hex: rgbToHex(rgb), hsl, hueColumn: paletteColumn(hsl, granularity), lightnessRow: Math.floor(hsl.l / 10), visibleToUser: true, count, source: 'auto' });
     });
     chosen.sort((a, b) => a.hsl.h - b.hsl.h || a.hsl.l - b.hsl.l);
 
@@ -733,7 +782,7 @@ const PixelForgeCore = (() => {
   // Niveles por defecto: los dos puntos un poco despegados de los extremos, para que los
   // casi negros y los casi blancos queden en un solo negro y un solo blanco. target: dónde se
   // aplican, 'image' (colores de las celdas, antes de la paleta) o 'palette' (tokens).
-  const DEFAULT_LEVELS = { black: 30, white: 230, target: 'image' };
+  const DEFAULT_LEVELS = { black: 0, white: 255, target: 'image' };
   const DEFAULT_SETTINGS = {
     enableCardinal: true,
     enableChain: true,

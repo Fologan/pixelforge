@@ -223,6 +223,8 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 
 /* Niveles: dos manijas sobre un degradado de negro a blanco; las zonas recortadas se tapan. */
 .levels { margin-bottom: 6px; }
+/* Paleta simple: sin niveles (la paleta sale automática). */
+#colorSec:not(.advanced) .levels { display: none; }
 .levels-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
 .levels-track { position: relative; height: 22px; }
 .levels-track::before {

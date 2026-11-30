@@ -31,6 +31,9 @@
     // colores y límites por familia. Los del modo activo son state.levels,
     // state.palette.compressionAggression y state.palette.familyLimits.
     colorModes: null,
+    // Paleta avanzada: niveles y reducción por familia. Apagada, la paleta sale automática y
+    // los ajustes se guardan para cuando se vuelva a encender.
+    advancedPalette: false,
     match: null,
     settings: { ...Core.DEFAULT_SETTINGS },
     overrides: new Map(),
@@ -154,10 +157,11 @@
   // Paleta: niveles sobre los colores de las celdas (modo imagen) o sobre los tokens (modo
   // paleta), paleta automática, fusión de iguales y reducción por familia.
   function regeneratePalette() {
-    const onImage = state.levels.target === 'image';
+    const advanced = state.advancedPalette;
+    const onImage = advanced && state.levels.target === 'image';
     state.recon.colors = onImage ? state.recon.raw.map(c => Core.applyLevels(c, state.levels)) : state.recon.raw;
     const { predefinedTokens, recommendedTokens } = Core.paletteFromColors(state.recon.colors, state.palette);
-    const refined = Core.refinePalette(recommendedTokens, { levels: onImage ? null : state.levels, familyLimits: state.palette.familyLimits });
+    const refined = Core.refinePalette(recommendedTokens, { levels: advanced && !onImage ? state.levels : null, familyLimits: advanced ? state.palette.familyLimits : {} });
     Object.assign(state.palette, { predefinedTokens, recommendedTokens: refined.tokens, families: refined.families });
     state.match = refined.match;
     if (!tokenById(state.token)) state.token = null;
@@ -758,15 +762,24 @@
     return b;
   }
 
-  // Una tira por familia: nombre, cuántos colores quedan y un slider que solo reduce (su
-  // máximo es lo que dio la paleta automática). Las filas se reutilizan para no cortar el
-  // arrastre de un slider mientras se repinta.
+  // Paleta simple: una sola cuadrícula, los neutros por luz y luego los tonos por matiz.
+  function sortedTokens() {
+    const low = (t) => Core.hslChroma(t.hsl) < 8;
+    return state.palette.recommendedTokens.slice().sort((a, b) =>
+      (low(b) - low(a)) || (low(a) ? a.hsl.l - b.hsl.l : a.hsl.h - b.hsl.h || a.hsl.l - b.hsl.l));
+  }
+
+  // Paleta avanzada: una tira por familia con su nombre, cuántos colores quedan y un slider que
+  // solo reduce (su máximo es lo que dio la paleta automática). Las filas se reutilizan para no
+  // cortar el arrastre de un slider mientras se repinta.
   function refreshPalette() {
     const usage = tokenUsage();
     const box = $('swatches');
-    const rows = new Map([...box.children].map(row => [row.dataset.family, row]));
+    box.className = state.advancedPalette ? 'families' : 'swatches';
+    const rows = new Map([...box.children].filter(row => row.dataset.family).map(row => [row.dataset.family, row]));
     const order = [];
-    for (const fam of state.palette.families) {
+    if (!state.advancedPalette) order.push(...sortedTokens().map(t => swatchButton(t, usage)));
+    else for (const fam of state.palette.families) {
       let row = rows.get(fam.key);
       if (!row) {
         row = document.createElement('div');
@@ -801,11 +814,13 @@
     $('levelsCutBlack').style.width = `calc((100% - 14px) * ${black / 255})`;
     $('levelsCutWhite').style.width = `calc((100% - 14px) * ${(255 - white) / 255})`;
     document.querySelectorAll('#levelsTarget [data-target]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.target === target)));
+    $('colorSec').classList.toggle('advanced', state.advancedPalette);
+    $('paletteAdvancedBtn').setAttribute('aria-pressed', String(state.advancedPalette));
   }
 
   // Cada modo de niveles guarda sus propios ajustes: cambiar de modo no borra los del otro.
-  // Niveles y cantidad se recuerdan entre visitas; los límites por familia, no (dependen de
-  // la imagen).
+  // Niveles, cantidad y el botón de paleta avanzada se recuerdan entre visitas; los límites
+  // por familia, no (dependen de la imagen).
   const COLOR_MODES_KEY = 'pixelforge.colores';
   const freshColorMode = () => ({ black: Core.DEFAULT_LEVELS.black, white: Core.DEFAULT_LEVELS.white, compression: Core.DEFAULT_PALETTE.compressionAggression, familyLimits: {} });
 
@@ -825,7 +840,7 @@
     stashColorMode();
     const plain = (m) => ({ black: m.black, white: m.white, compression: m.compression });
     try {
-      localStorage.setItem(COLOR_MODES_KEY, JSON.stringify({ target: state.levels.target, image: plain(state.colorModes.image), palette: plain(state.colorModes.palette) }));
+      localStorage.setItem(COLOR_MODES_KEY, JSON.stringify({ advanced: state.advancedPalette, target: state.levels.target, image: plain(state.colorModes.image), palette: plain(state.colorModes.palette) }));
     } catch { /* sin almacenamiento: los ajustes duran lo que dure la pestaña */ }
   }
 
@@ -841,6 +856,7 @@
       if (black !== null && white !== null && black < white) Object.assign(state.colorModes[key], { black, white });
       if (compression !== null) state.colorModes[key].compression = compression;
     }
+    state.advancedPalette = Boolean(saved && saved.advanced === true);
     useColorMode(saved && saved.target === 'palette' ? 'palette' : 'image');
   }
 
@@ -1032,7 +1048,7 @@
       source: { name: state.name, width: state.original.width, height: state.original.height, reducedBy: state.reducedBy, transform: state.transform },
       grid: { cols, rows, auto: state.auto, detection: state.detection && { ...state.detection, cutsX: undefined, cutsY: undefined } },
       settings: state.settings,
-      levels: state.levels,
+      levels: state.advancedPalette ? state.levels : null,
       palette: state.palette.recommendedTokens.map(({ id, hex, hsl, family, source, members }) => ({ id, hex, hsl, family, source, members: members && members.map(m => m.hex) })),
       pixels: state.grid.map(p => ({
         id: p.id, row: p.row, col: p.col,
@@ -1312,6 +1328,12 @@
       if (!b || b.dataset.target === state.levels.target) return;
       stashColorMode();
       useColorMode(b.dataset.target);
+      saveColorModes();
+      refreshLevels();
+      paletteChanged();
+    });
+    $('paletteAdvancedBtn').addEventListener('click', () => {
+      state.advancedPalette = !state.advancedPalette;
       saveColorModes();
       refreshLevels();
       paletteChanged();

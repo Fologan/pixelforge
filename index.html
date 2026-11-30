@@ -150,9 +150,10 @@
         <p id="gridNote" class="note" hidden></p>
       </section>
 
-      <section class="sec needs-result" aria-labelledby="colorTitle">
+      <section id="colorSec" class="sec needs-result" aria-labelledby="colorTitle">
         <div class="sec-head">
           <h2 id="colorTitle">Colores <span id="colorCount" class="count"></span></h2>
+          <button id="paletteAdvancedBtn" class="btn ghost small" type="button" aria-pressed="false" title="Niveles y reducción por familia">Avanzada</button>
           <button id="addColorBtn" class="btn icon ghost" type="button" aria-label="Añadir color" title="Añadir color"><svg class="i"><use href="#i-plus" /></svg></button>
           <button id="colorMenuBtn" class="btn icon ghost" type="button" popovertarget="colorMenu" aria-label="Opciones de la paleta" title="Opciones de la paleta"><svg class="i"><use href="#i-more" /></svg></button>
         </div>
@@ -176,7 +177,7 @@
           <input id="amount" type="range" min="0" max="99" step="1" aria-label="Cantidad de colores" />
           <span>Más</span>
         </label>
-        <div id="swatches" class="families" role="listbox" aria-label="Paleta"></div>
+        <div id="swatches" class="swatches" role="listbox" aria-label="Paleta"></div>
       </section>
 
       <section id="cellSec" class="sec" aria-labelledby="cellTitle" hidden>
