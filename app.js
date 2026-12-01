@@ -773,7 +773,8 @@
   // Celda seleccionada: al elegirla aparece un contorno tornasol que se borra en el sentido de las
   // manecillas del reloj. Después, cada 3 s se alternan dos efectos: un reflejo tornasol que cruza el
   // área en diagonal (como una carta holográfica) y un trazo tornasol que recorre el contorno. Cada
-  // uno se repite cada 6 s. No oscurece nada alrededor. Con movimiento reducido el contorno se queda fijo.
+  // uno se repite cada 6 s. No oscurece nada alrededor; una línea de 1 px en color invertido marca
+  // siempre la celda. Con movimiento reducido el contorno se queda fijo.
   const SEL = { hold: 350, erase: 600, start: 2000, every: 3000, sweep: 700, lap: 900 };
   const HOLO = ['#ff7ad9', '#c58bff', '#6ef3ff', '#9dffcf', '#fff3a0', '#ff7ad9'];
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -833,6 +834,14 @@
     const [row, col] = state.selected.split(',').map(Number);
     const [x, y, w, h] = cellRect(row, col, W, H, cols, rows);
     const ph = selectionPhase(performance.now());
+    ctx.save();
+    // Guía fija: una línea de 1 px justo por fuera de la celda que invierte el color de lo que tiene
+    // debajo (sobre amarillo se ve azul, sobre negro se ve blanco). Solo orienta; no tapa nada.
+    ctx.globalCompositeOperation = 'difference';
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(x) - 0.5, Math.round(y) - 0.5, Math.round(w) + 1, Math.round(h) + 1);
+    ctx.restore();
     if (!ph.trace && ph.sweep === null) return;
     // Con celdas diminutas el efecto se pinta en un mínimo de 8 px para que se alcance a ver.
     const min = 8 * (window.devicePixelRatio || 1);
@@ -864,8 +873,7 @@
       ctx.fillRect(rx, ry, rw, rh);
     }
     if (ph.trace) {
-      // Contorno fino en tornasol (los colores giran alrededor de la celda) con una sombra suave
-      // debajo para que se lea sobre pixeles claros.
+      // Contorno fino en tornasol: los colores giran alrededor de la celda.
       const [a, b] = ph.trace;
       const lw = Math.max(2, Math.round(W / cols / 12));
       const ox = rx - lw / 2, oy = ry - lw / 2, ow = rw + lw, oh = rh + lw;
@@ -876,9 +884,6 @@
       ctx.lineJoin = 'round';
       ctx.lineCap = a === 0 && b === 1 ? 'butt' : 'round';
       perimeterPath(ox, oy, ow, oh, a, b);
-      ctx.lineWidth = lw + 2;
-      ctx.strokeStyle = 'rgba(15, 16, 18, .35)';
-      ctx.stroke();
       ctx.lineWidth = lw;
       ctx.strokeStyle = g;
       ctx.stroke();
