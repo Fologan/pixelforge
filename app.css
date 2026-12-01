@@ -105,6 +105,8 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 .sheet .help { color: var(--muted); }
 .sheet .help b { color: var(--text); font-weight: 600; }
 .credit { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+.lang { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.lang select { min-height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .log { width: min(440px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow: auto; }
 .log-version { margin: 0 0 12px; color: var(--muted); font-size: 12px; font-family: var(--mono); }
 .log-list { margin: 0; padding: 0; list-style: none; }

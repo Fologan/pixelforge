@@ -2,19 +2,55 @@
 (() => {
   'use strict';
   const Core = PixelForgeCore;
+  const I18N = PixelForgeI18n;
   const $ = (id) => document.getElementById(id);
 
+  // ---- Idioma de la interfaz: inglés por defecto; la elección se recuerda entre visitas ----
+  const LANG_KEY = 'pixelforge.lang';
+  let lang = 'en';
+  try { const saved = localStorage.getItem(LANG_KEY); if (I18N.STRINGS[saved]) lang = saved; } catch {}
+  // Texto de la clave en el idioma actual, con {variables}; si falta, el inglés.
+  function t(key, vars) {
+    const text = I18N.STRINGS[lang][key] ?? I18N.STRINGS.en[key] ?? key;
+    return vars ? text.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : text;
+  }
+  const locale = () => I18N.LOCALES[lang];
+  function applyLanguage() {
+    document.documentElement.lang = locale();
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel)); });
+    document.querySelectorAll('#brushSeg [data-brush]').forEach(b => { b.title = t('brush.title', { n: b.dataset.brush }); });
+  }
+
   const STEPS = [
-    ['average', 'Color'], ['self', 'Propio'], ['bonuses', '+ Bonus'],
-    ['chains', '+ Cadena'], ['diagonals', '+ Diagonal'], ['final', 'Final']
+    ['average', 'step.average'], ['self', 'step.self'], ['bonuses', 'step.bonuses'],
+    ['chains', 'step.chains'], ['diagonals', 'step.diagonals'], ['final', 'step.final']
   ];
+  // Motivos del voto y guardas como los escribe core.js → su clave de traducción.
+  const REASONS = {
+    'Refuerzo vertical ↑': ['reason.chainV', '↑'], 'Refuerzo vertical ↓': ['reason.chainV', '↓'],
+    'Refuerzo horizontal ←': ['reason.chainH', '←'], 'Refuerzo horizontal →': ['reason.chainH', '→'],
+    'Refuerzo diag desc NW': ['reason.diagDesc', 'NW'], 'Refuerzo diag desc SE': ['reason.diagDesc', 'SE'],
+    'Refuerzo diag asc NE': ['reason.diagAsc', 'NE'], 'Refuerzo diag asc SW': ['reason.diagAsc', 'SW']
+  };
+  const reasonText = (reason) => (REASONS[reason] ? t(REASONS[reason][0], { dir: REASONS[reason][1] }) : reason);
+  const GUARDS = { 'línea': 'guard.line', 'acento': 'guard.accent' };
+  const guardText = (guard) => (GUARDS[guard] ? t(GUARDS[guard]) : guard);
+  // Corrección de antes del voto, escrita con los datos que da core.js.
+  function fixText(f) {
+    if (!f.info) return f.reason;
+    if (f.kind === 'tono') return t('fix.hue', f.info);
+    return t(`fix.realign.${f.info.dir === 'h' ? 'row' : 'col'}.${f.info.here ? 'here' : 'there'}`, f.info);
+  }
   const BRUSH_TOOLS = new Set(['paint', 'erase', 'protect']);
   const identity = () => ({ x: 0, y: 0, scale: 1, rotation: 0 });
   const isIdentity = (t) => t.x === 0 && t.y === 0 && t.scale === 1 && t.rotation === 0;
   const keyOf = (row, col) => row + ',' + col;
 
   const state = {
-    name: 'imagen',
+    name: t('file.image'),
     original: null,
     reducedBy: 1,
     source: null,
@@ -210,7 +246,7 @@
     try {
       bitmap = await createImageBitmap(blob);
     } catch {
-      showStatus('<span class="bad">No se pudo leer la imagen</span>');
+      showStatus(`<span class="bad">${escapeHtml(t('status.readError'))}</span>`);
       return;
     }
     const c = document.createElement('canvas');
@@ -218,7 +254,7 @@
     c.height = bitmap.height;
     c.getContext('2d').drawImage(bitmap, 0, 0);
     bitmap.close?.();
-    setImage(c, name || blob.name || 'imagen');
+    setImage(c, name || blob.name || t('file.image'));
   }
 
   // El detector acepta hasta 4 MP (grid.js). Una imagen mayor se reduce por el menor factor
@@ -251,7 +287,7 @@
   }
 
   function setImage(canvas, name) {
-    state.name = name.replace(/\.[a-z0-9]+$/i, '') || 'imagen';
+    state.name = name.replace(/\.[a-z0-9]+$/i, '') || t('file.image');
     const reduced = reduceToLimit(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height));
     state.original = reduced.image;
     state.reducedBy = reduced.k;
@@ -444,7 +480,7 @@
   function syncFrameControls() {
     const d = state.draft || state.transform;
     $('rotation').value = String(d.rotation);
-    $('rotationOut').textContent = d.rotation.toLocaleString('es', { maximumFractionDigits: 1 }) + '°';
+    $('rotationOut').textContent = d.rotation.toLocaleString(locale(), { maximumFractionDigits: 1 }) + '°';
     $('zoomOut').textContent = Math.round(d.scale * 100) + ' %';
   }
 
@@ -711,7 +747,7 @@
 
   // ---- Panel ----
   function confidenceWord(c) {
-    return c >= 0.8 ? 'alta' : c >= 0.5 ? 'media' : 'baja';
+    return t(c >= 0.8 ? 'conf.high' : c >= 0.5 ? 'conf.medium' : 'conf.low');
   }
 
   function showStatus(html) {
@@ -719,17 +755,17 @@
   }
 
   function refreshStatus() {
-    if (state.busy) return showStatus('Procesando…');
+    if (state.busy) return showStatus(escapeHtml(t('busy')));
     if (!state.source) return showStatus('');
-    if (!state.recon) return showStatus('<span class="bad">Sin resultado</span>');
+    if (!state.recon) return showStatus(`<span class="bad">${escapeHtml(t('status.noResult'))}</span>`);
     const { cols, rows } = state.recon;
     const how = state.auto && state.detection
       ? `<span class="${state.detection.confidence < 0.5 ? 'warn' : ''}">${confidenceWord(state.detection.confidence)}</span>`
-      : 'manual';
+      : escapeHtml(t('status.manual'));
     const used = tokenUsage().size;
-    showStatus(`<b>${cols} × ${rows}</b> · ${how} · ${used} ${used === 1 ? 'color' : 'colores'}`);
+    showStatus(`<b>${cols} × ${rows}</b> · ${how} · ${escapeHtml(t(used === 1 ? 'status.colors.one' : 'status.colors.other', { n: used }))}`);
     $('status').title = state.detection
-      ? `Detectado ${state.detection.cols} × ${state.detection.rows}, paso ${state.detection.stepX.toFixed(2)} × ${state.detection.stepY.toFixed(2)} px, confianza ${state.detection.confidence.toFixed(2)}`
+      ? t('status.detected', { cols: state.detection.cols, rows: state.detection.rows, stepX: state.detection.stepX.toFixed(2), stepY: state.detection.stepY.toFixed(2), confidence: state.detection.confidence.toFixed(2) })
       : '';
   }
 
@@ -741,10 +777,10 @@
     const note = $('gridNote');
     let text = '';
     let bad = false;
-    if (state.reconError) { text = 'No se pudo procesar: ' + state.reconError; bad = true; }
-    else if (state.detectError) { text = 'Grid no detectado. Ajusta columnas y filas.'; bad = true; }
-    else if (state.auto && state.detection && state.detection.confidence < 0.5) text = 'Confianza baja: revisa el grid.';
-    else if (state.reducedBy > 1) text = `Imagen reducida ×${state.reducedBy} para procesarla.`;
+    if (state.reconError) { text = t('grid.error', { error: state.reconError }); bad = true; }
+    else if (state.detectError) { text = t('grid.notDetected'); bad = true; }
+    else if (state.auto && state.detection && state.detection.confidence < 0.5) text = t('grid.lowConfidence');
+    else if (state.reducedBy > 1) text = t('grid.reduced', { n: state.reducedBy });
     note.textContent = text;
     note.title = state.detectError || '';
     note.classList.toggle('bad', bad);
@@ -762,8 +798,8 @@
     b.setAttribute('role', 'option');
     b.setAttribute('aria-selected', String(token.id === state.token));
     const n = usage.get(token.id) || 0;
-    const joined = token.members && token.members.length > 1 ? ` · reúne ${token.members.length}` : '';
-    b.title = `${token.id} · ${token.hex.toUpperCase()} · ${hslText(token.hsl)} · ${n} ${n === 1 ? 'celda' : 'celdas'}${joined}`;
+    const joined = token.members && token.members.length > 1 ? ' · ' + t('swatch.joined', { n: token.members.length }) : '';
+    b.title = `${token.id} · ${token.hex.toUpperCase()} · ${hslText(token.hsl)} · ${t(n === 1 ? 'swatch.cells.one' : 'swatch.cells.other', { n })}${joined}`;
     b.setAttribute('aria-label', b.title);
     return b;
   }
@@ -794,13 +830,13 @@
         row.innerHTML = '<div class="family-head"><span class="name"></span><output></output><input type="range" min="1" step="1" /></div><div class="swatches"></div>';
       }
       const tokens = state.palette.recommendedTokens.filter(t => t.family === fam.key).sort((a, b) => a.hsl.l - b.hsl.l);
-      row.querySelector('.name').textContent = fam.label;
+      row.querySelector('.name').textContent = t('family.' + fam.key);
       row.querySelector('output').textContent = String(tokens.length);
       const slider = row.querySelector('input');
       slider.max = String(fam.available);
       slider.value = String(fam.count);
       slider.hidden = fam.available < 2;
-      slider.setAttribute('aria-label', `Colores de ${fam.label}: a la izquierda para reducir`);
+      slider.setAttribute('aria-label', t('family.slider', { family: t('family.' + fam.key) }));
       row.querySelector('.swatches').replaceChildren(...tokens.map(t => swatchButton(t, usage)));
       order.push(row);
     }
@@ -874,7 +910,7 @@
     const self = tokenById(p.selfToken);
     const final = tokenById(p.finalToken);
     const key = keyOf(p.row, p.col);
-    $('cellPos').textContent = `fila ${p.row + 1} · col ${p.col + 1}`;
+    $('cellPos').textContent = t('cell.pos', { row: p.row + 1, col: p.col + 1 });
     $('cellColor').style.background = Core.rgbToHex(p.colorPromedioPixel);
     $('cellColor').title = 'ColorPromedioPixel ' + Core.rgbToHex(p.colorPromedioPixel).toUpperCase();
     $('cellSelf').style.background = self.hex;
@@ -886,9 +922,9 @@
     $('cellConf').textContent = p.confidence + ' %';
 
     const flags = [];
-    if (state.locked.has(key)) flags.push('Protegida');
-    else if (p.overrideColorPixel) flags.push('Retocada');
-    if (p.results.final.guard) flags.push('Guarda de ' + p.results.final.guard);
+    if (state.locked.has(key)) flags.push(t('cell.locked'));
+    else if (p.overrideColorPixel) flags.push(t('cell.edited'));
+    if (p.results.final.guard) flags.push(t('cell.guard', { guard: guardText(p.results.final.guard) }));
     $('cellFlags').textContent = flags.join(' · ');
     $('cellFlags').hidden = !flags.length;
     $('cellReset').hidden = !p.overrideColorPixel && !state.locked.has(key);
@@ -904,25 +940,24 @@
       b.className = 'swatch' + (token.id === p.finalToken ? ' final' : '');
       b.style.background = token.hex;
       b.dataset.token = token.id;
-      b.title = `Fijar ${token.id} · distancia ${d.toFixed(1)}`;
+      b.title = t('cell.pin', { token: token.id, distance: d.toFixed(1) });
       b.setAttribute('aria-label', b.title);
       return b;
     }));
 
-    const layers = [['self', 'Propio'], ['bonuses', '+ Bonus'], ['chains', '+ Cadena'], ['diagonals', '+ Diagonal'], ['final', 'Final']];
-    const rows = layers.map(([k, label]) => {
+    const rows = STEPS.slice(1).map(([k, label]) => {
       const r = p.results[k];
-      const t = tokenById(r.token);
-      return `<div class="vote"><span>${label}</span><i class="mini-chip" style="background:${t.hex}"></i><span>${r.confidence} %</span><small>${r.guard ? 'guarda de ' + r.guard : escapeHtml(t.id)}</small></div>`;
+      const tok = tokenById(r.token);
+      return `<div class="vote"><span>${escapeHtml(t(label))}</span><i class="mini-chip" style="background:${tok.hex}"></i><span>${r.confidence} %</span><small>${escapeHtml(r.guard ? t('vote.guard', { guard: guardText(r.guard) }) : tok.id)}</small></div>`;
     });
     const reasons = p.results.final.votes.map(v => {
-      const t = tokenById(v.token);
-      return `<li><i class="mini-chip" style="display:inline-block;vertical-align:-2px;background:${t.hex}"></i> ${Math.round(v.weight)}: ${v.reasons.map(r => escapeHtml(r.reason) + ' ' + Math.round(r.weight)).join(', ')}</li>`;
+      const tok = tokenById(v.token);
+      return `<li><i class="mini-chip" style="display:inline-block;vertical-align:-2px;background:${tok.hex}"></i> ${Math.round(v.weight)}: ${v.reasons.map(r => escapeHtml(reasonText(r.reason)) + ' ' + Math.round(r.weight)).join(', ')}</li>`;
     });
     // Correcciones del SelfToken con los pixeles de la imagen, antes del voto.
     const fixes = (p.selfFixes || []).map(f => {
-      const t = tokenById(f.token);
-      return `<li><i class="mini-chip" style="display:inline-block;vertical-align:-2px;background:${t.hex}"></i> ${escapeHtml(f.reason)}</li>`;
+      const tok = tokenById(f.token);
+      return `<li><i class="mini-chip" style="display:inline-block;vertical-align:-2px;background:${tok.hex}"></i> ${escapeHtml(fixText(f))}</li>`;
     });
     $('cellVotes').innerHTML = (fixes.length ? `<ul class="reasons">${fixes.join('')}</ul>` : '') + rows.join('') + `<ul class="reasons">${reasons.join('')}</ul>`;
   }
@@ -938,7 +973,7 @@
       else if (document.activeElement !== input) input.value = String(v);
     });
     $('processStep').value = String(state.step);
-    $('processOut').textContent = STEPS[state.step][1];
+    $('processOut').textContent = t(STEPS[state.step][1]);
   }
 
   function refreshChrome() {
@@ -957,15 +992,15 @@
     $('splitter').hidden = !comparing;
     $('sideLeft').hidden = !comparing;
     $('sideRight').hidden = !comparing;
-    $('sideRight').textContent = state.view === 'confidence' ? 'Confianza' : 'Resultado';
+    $('sideRight').textContent = t(state.view === 'confidence' ? 'view.confidence' : 'view.result');
     $('splitter').style.left = state.split * 100 + '%';
     $('splitter').setAttribute('aria-valuenow', String(Math.round(state.split * 100)));
     view.classList.toggle('draws', BRUSH_TOOLS.has(state.tool));
     view.classList.toggle('frames', state.tool === 'frame');
     const processing = state.step !== STEPS.length - 1 && state.view === 'result' && !state.draft;
     $('badge').hidden = !processing && !state.draft;
-    $('badge').textContent = state.draft ? 'Encuadre' : 'Proceso: ' + STEPS[state.step][1];
-    view.setAttribute('aria-label', state.view === 'source' ? 'Original' : state.view === 'confidence' ? 'Confianza' : 'Resultado');
+    $('badge').textContent = state.draft ? t('tool.frame') : t('badge.process', { step: t(STEPS[state.step][1]) });
+    view.setAttribute('aria-label', t(state.view === 'source' ? 'view.source' : state.view === 'confidence' ? 'view.confidence' : 'view.result'));
   }
 
   function refresh() {
@@ -1028,7 +1063,7 @@
       const scale = kind === 'png' ? 1 : state.exportScale;
       artCanvas(scale).toBlob(blob => download(blob, `${baseName()}${scale > 1 ? '-x' + scale : ''}.png`), 'image/png');
     } else if (kind === 'hex') {
-      download(new Blob([paletteHex()], { type: 'text/plain' }), `${state.name}-paleta.hex`);
+      download(new Blob([paletteHex()], { type: 'text/plain' }), `${state.name}-${t('file.palette')}.hex`);
     } else if (kind === 'svg') {
       download(new Blob([svgText()], { type: 'image/svg+xml' }), `${baseName()}.svg`);
     } else if (kind === 'json') {
@@ -1109,29 +1144,51 @@
 
   // ---- Versión e historial: los commits de main se leen de GitHub al abrir la ventana ----
   const REPO_API = 'https://api.github.com/repos/Fologan/pixelforge/commits?sha=main';
-  let changelogLoaded = false;
+  let changelog = null;
+  let changelogFailed = false;
   async function loadChangelog() {
-    if (changelogLoaded) return;
-    $('logVersion').textContent = 'Cargando el historial…';
+    if (changelog) return;
+    changelogFailed = false;
+    $('logVersion').textContent = t('log.loading');
     try {
       // Con un commit por página, el número de la última página es el total de commits.
       const [first, list] = await Promise.all([fetch(REPO_API + '&per_page=1'), fetch(REPO_API + '&per_page=100')]);
       if (!first.ok || !list.ok) throw new Error(String(list.status));
       const last = /[?&]page=(\d+)>; rel="last"/.exec(first.headers.get('link') || '');
       const commits = await list.json();
-      const total = last ? Number(last[1]) : commits.length;
-      const date = (c) => new Date(c.commit.committer.date).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
-      $('logVersion').textContent = `Build ${total} · ${commits[0].sha.slice(0, 7)} · ${date(commits[0])}`;
-      $('logList').innerHTML = commits.map((c, i) => {
-        const [title, ...rest] = c.commit.message.split('\n');
-        const body = rest.filter(line => !/^Co-Authored-By:/i.test(line)).join('\n').trim()
-          .replace(/([^\n])\n(?!\n|- )\s*/g, '$1 '); // une las líneas cortadas a 72 columnas
-        return `<li><span class="when">#${total - i} · ${c.sha.slice(0, 7)} · ${date(c)}</span><span class="title">${escapeHtml(title)}</span>${body ? `<p>${escapeHtml(body)}</p>` : ''}</li>`;
-      }).join('');
-      changelogLoaded = true;
+      changelog = { commits, total: last ? Number(last[1]) : commits.length };
     } catch {
-      $('logVersion').textContent = navigator.onLine ? 'No se pudo leer el historial de GitHub. Prueba más tarde.' : 'Sin conexión: el historial se lee de GitHub.';
+      changelogFailed = true;
     }
+    renderChangelog();
+  }
+  // El mensaje va en inglés; cada traducción empieza con una línea «[es] Título» y sigue con su
+  // descripción. Un idioma que el commit no trae se muestra en inglés.
+  function commitText(message) {
+    const sections = { en: [] };
+    let current = 'en';
+    for (const line of message.split('\n')) {
+      if (/^Co-Authored-By:/i.test(line)) continue;
+      const m = /^\[([a-z]{2})\] (.+)$/.exec(line);
+      if (m && I18N.STRINGS[m[1]]) { current = m[1]; sections[current] = [m[2]]; } else sections[current].push(line);
+    }
+    const [title, ...rest] = sections[lang] || sections.en;
+    const body = rest.join('\n').trim().replace(/([^\n])\n(?!\n|- )\s*/g, '$1 '); // une las líneas cortadas a 72 columnas
+    return { title, body };
+  }
+  function renderChangelog() {
+    if (changelogFailed) {
+      $('logVersion').textContent = t(navigator.onLine ? 'log.error' : 'log.offline');
+      return;
+    }
+    if (!changelog) return;
+    const { commits, total } = changelog;
+    const date = (c) => new Date(c.commit.committer.date).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+    $('logVersion').textContent = t('log.version', { n: total, sha: commits[0].sha.slice(0, 7), date: date(commits[0]) });
+    $('logList').innerHTML = commits.map((c, i) => {
+      const { title, body } = commitText(c.commit.message);
+      return `<li><span class="when">#${total - i} · ${c.sha.slice(0, 7)} · ${date(c)}</span><span class="title">${escapeHtml(title)}</span>${body ? `<p>${escapeHtml(body)}</p>` : ''}</li>`;
+    }).join('');
   }
 
   // ---- Wordmark de 64 × 8 con una fuente de 5 × 7 ----
@@ -1185,7 +1242,7 @@
       event.target.value = '';
       if (file) loadBlob(file, file.name);
     });
-    $('sampleBtn').addEventListener('click', () => setImage(sampleImage(), 'ejemplo'));
+    $('sampleBtn').addEventListener('click', () => setImage(sampleImage(), t('file.sample')));
 
     let dragDepth = 0;
     const hasFiles = (event) => [...(event.dataTransfer?.types || [])].includes('Files');
@@ -1400,7 +1457,7 @@
       if (action === 'remove') removeToken(state.token);
       else if (action === 'restore') { state.palette.removedByUser = []; paletteChanged(); }
       else if (action === 'import') $('paletteFile').click();
-      else if (action === 'export' && state.recon) download(new Blob([paletteHex()], { type: 'text/plain' }), `${state.name}-paleta.hex`);
+      else if (action === 'export' && state.recon) download(new Blob([paletteHex()], { type: 'text/plain' }), `${state.name}-${t('file.palette')}.hex`);
     });
     $('paletteFile').addEventListener('change', async (event) => {
       const file = event.target.files[0];
@@ -1479,10 +1536,20 @@
       $(popover).addEventListener('toggle', (event) => { if (event.newState === 'open') placePopover($(popover), $(button)); });
     }
     $('changelog').addEventListener('toggle', (event) => { if (event.newState === 'open') loadChangelog(); });
+    const langSelect = $('langSelect');
+    for (const [code, name] of Object.entries(I18N.LANGS)) langSelect.add(new Option(name, code, false, code === lang));
+    langSelect.addEventListener('change', () => {
+      lang = langSelect.value;
+      try { localStorage.setItem(LANG_KEY, lang); } catch {}
+      applyLanguage();
+      renderChangelog();
+      refresh();
+    });
 
     new ResizeObserver(() => layout()).observe($('viewport'));
   }
 
+  applyLanguage();
   loadColorModes();
   drawWordmark();
   bind();

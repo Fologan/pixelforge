@@ -38,6 +38,9 @@ la reconstrucción corren en un Web Worker (`worker.js`). Servida por http(s), l
 para usarse sin conexión (`sw.js`). El botón «Beta» muestra la versión y el historial de
 commits, que se lee de la API de GitHub solo al abrirlo.
 
+La interfaz está en inglés por defecto y también en español, portugués, japonés y chino
+(«Acerca de» → idioma). Los textos están en `i18n.js`.
+
 Sobre el resultado: inspeccionar una celda (su color, su token y el voto por capas), pintar,
 proteger (la celda conserva su color y sale del voto), borrar retoques y encuadrar (mover,
 escalar y rotar la imagen antes de procesarla). La vista de confianza y el comparador con el

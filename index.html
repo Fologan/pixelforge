@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pixel Forge</title>
-  <meta name="description" content="Convierte imágenes que imitan pixel art en pixel art real: un pixel por celda y una paleta finita. Todo ocurre en tu navegador." />
+  <meta name="description" content="Turns images that imitate pixel art into real pixel art: one pixel per cell and a finite palette. Everything happens in your browser." />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#1b1c1f" />
   <link rel="icon" href="data:," />
@@ -31,31 +31,31 @@
   </svg>
 
   <header class="bar">
-    <h1 class="brand"><canvas id="wordmark" width="64" height="8" aria-hidden="true"></canvas><span class="sr-only">Pixel Forge</span><button id="betaBtn" class="beta" type="button" popovertarget="changelog" title="Versión e historial de cambios">Beta</button></h1>
-    <button id="openBtn" class="btn primary" type="button" title="Abrir una imagen. También puedes arrastrarla o pegarla."><svg class="i"><use href="#i-open" /></svg><span class="label">Abrir</span></button>
+    <h1 class="brand"><canvas id="wordmark" width="64" height="8" aria-hidden="true"></canvas><span class="sr-only">Pixel Forge</span><button id="betaBtn" class="beta" type="button" popovertarget="changelog" title="Version and change history" data-i18n-title="log.button">Beta</button></h1>
+    <button id="openBtn" class="btn primary" type="button" title="Open an image. You can also drag or paste one." data-i18n-title="open.title"><svg class="i"><use href="#i-open" /></svg><span class="label" data-i18n="open">Open</span></button>
     <input id="fileInput" type="file" accept="image/*" hidden />
     <p id="status" class="status" role="status" aria-live="polite"></p>
     <span class="grow"></span>
-    <button id="aboutBtn" class="btn icon ghost" type="button" popovertarget="about" aria-label="Acerca de" title="Acerca de"><svg class="i"><use href="#i-help" /></svg></button>
-    <button id="exportBtn" class="btn" type="button" popovertarget="exportMenu" disabled><svg class="i"><use href="#i-down" /></svg><span class="label">Exportar</span></button>
+    <button id="aboutBtn" class="btn icon ghost" type="button" popovertarget="about" aria-label="About" title="About" data-i18n-title="about" data-i18n-aria-label="about"><svg class="i"><use href="#i-help" /></svg></button>
+    <button id="exportBtn" class="btn" type="button" popovertarget="exportMenu" disabled><svg class="i"><use href="#i-down" /></svg><span class="label" data-i18n="export">Export</span></button>
   </header>
 
   <div id="exportMenu" class="menu" popover>
     <button type="button" class="menu-item" data-export="png">PNG <small id="exportSize"></small></button>
     <div class="menu-item split">
-      <button type="button" data-export="png-scaled">PNG ampliado</button>
-      <div class="seg mini" role="radiogroup" aria-label="Escala">
+      <button type="button" data-export="png-scaled" data-i18n="export.pngScaled">Scaled PNG</button>
+      <div class="seg mini" role="radiogroup" aria-label="Scale" data-i18n-aria-label="export.scale">
         <button type="button" role="radio" data-scale="2" aria-checked="false">×2</button>
         <button type="button" role="radio" data-scale="4" aria-checked="false">×4</button>
         <button type="button" role="radio" data-scale="8" aria-checked="true">×8</button>
         <button type="button" role="radio" data-scale="16" aria-checked="false">×16</button>
       </div>
     </div>
-    <button type="button" class="menu-item" data-export="hex">Paleta .hex</button>
+    <button type="button" class="menu-item" data-export="hex" data-i18n="export.hex">.hex palette</button>
     <details class="menu-more">
-      <summary class="menu-item">Más formatos</summary>
+      <summary class="menu-item" data-i18n="export.more">More formats</summary>
       <button type="button" class="menu-item" data-export="svg">SVG</button>
-      <button type="button" class="menu-item" data-export="json">JSON del modelo</button>
+      <button type="button" class="menu-item" data-export="json" data-i18n="export.json">Model JSON</button>
     </details>
   </div>
 
@@ -68,187 +68,188 @@
   <div id="about" class="sheet" popover>
     <h2>Pixel Forge</h2>
     <ul class="facts">
-      <li>La imagen no sale de tu dispositivo.</li>
-      <li>Funciona sin conexión.</li>
+      <li data-i18n="about.private">Your image never leaves your device.</li>
+      <li data-i18n="about.offline">Works offline.</li>
     </ul>
     <details class="fold">
-      <summary>Ayuda</summary>
+      <summary data-i18n="about.help">Help</summary>
       <ul class="help">
-        <li><b>Abrir:</b> también arrastrar o pegar.</li>
-        <li><b>Comparar:</b> arrastra el divisor.</li>
-        <li><b>Encuadre:</b> arrastra, rueda o pellizco; se aplica al salir.</li>
-        <li><b>Pintar</b> usa el color elegido en Colores.</li>
-        <li><b>Proteger</b> fija el color de la celda.</li>
-        <li><b>Borrar</b> quita retoques y protección.</li>
+        <li data-i18n-html="help.open"><b>Open:</b> you can also drag or paste.</li>
+        <li data-i18n-html="help.compare"><b>Compare:</b> drag the divider.</li>
+        <li data-i18n-html="help.frame"><b>Frame:</b> drag, scroll wheel or pinch; applied on exit.</li>
+        <li data-i18n-html="help.paint"><b>Paint</b> uses the color chosen in Colors.</li>
+        <li data-i18n-html="help.protect"><b>Protect</b> locks the color of a cell.</li>
+        <li data-i18n-html="help.erase"><b>Erase</b> removes edits and protection.</li>
       </ul>
     </details>
-    <p class="credit">Versión beta.</p>
+    <label class="lang"><span data-i18n="about.language">Language</span><select id="langSelect"></select></label>
+    <p class="credit" data-i18n="about.credit">Beta version.</p>
   </div>
 
   <main class="work">
-    <section class="stage" aria-label="Lienzo">
+    <section class="stage" aria-label="Canvas" data-i18n-aria-label="stage">
       <div class="stage-bar needs-result">
-        <div id="viewSeg" class="seg" role="radiogroup" aria-label="Vista">
-          <button type="button" role="radio" data-view="result" aria-checked="true">Resultado</button>
-          <button type="button" role="radio" data-view="source" aria-checked="false">Original</button>
-          <button type="button" role="radio" data-view="confidence" aria-checked="false">Confianza</button>
+        <div id="viewSeg" class="seg" role="radiogroup" aria-label="View" data-i18n-aria-label="view">
+          <button type="button" role="radio" data-view="result" aria-checked="true" data-i18n="view.result">Result</button>
+          <button type="button" role="radio" data-view="source" aria-checked="false" data-i18n="view.source">Original</button>
+          <button type="button" role="radio" data-view="confidence" aria-checked="false" data-i18n="view.confidence">Confidence</button>
         </div>
-        <button id="compareBtn" class="btn ghost" type="button" aria-pressed="false" title="Comparar original y resultado"><svg class="i"><use href="#i-compare" /></svg><span class="label">Comparar</span></button>
+        <button id="compareBtn" class="btn ghost" type="button" aria-pressed="false" title="Compare original and result" data-i18n-title="compare.title"><svg class="i"><use href="#i-compare" /></svg><span class="label" data-i18n="compare">Compare</span></button>
       </div>
 
       <div id="viewport" class="viewport">
         <div id="empty" class="empty">
           <svg class="i big"><use href="#i-open" /></svg>
-          <p>Suelta, pega o abre una imagen</p>
+          <p data-i18n="empty.prompt">Drop, paste or open an image</p>
           <div class="row">
-            <button id="emptyOpen" class="btn primary" type="button">Abrir</button>
-            <button id="sampleBtn" class="btn" type="button">Probar con el ejemplo</button>
+            <button id="emptyOpen" class="btn primary" type="button" data-i18n="open">Open</button>
+            <button id="sampleBtn" class="btn" type="button" data-i18n="empty.sample">Try the example</button>
           </div>
         </div>
         <div id="frame" class="frame" hidden>
-          <canvas id="view" aria-label="Resultado"></canvas>
-          <div id="splitter" class="splitter" role="slider" tabindex="0" aria-label="Divisor entre original y resultado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden><span class="grip"></span></div>
-          <span id="sideLeft" class="side left" hidden>Original</span>
-          <span id="sideRight" class="side right" hidden>Resultado</span>
+          <canvas id="view" aria-label="Result"></canvas>
+          <div id="splitter" class="splitter" role="slider" tabindex="0" aria-label="Divider between original and result" data-i18n-aria-label="compare.splitter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden><span class="grip"></span></div>
+          <span id="sideLeft" class="side left" hidden data-i18n="view.source">Original</span>
+          <span id="sideRight" class="side right" hidden>Result</span>
           <span id="badge" class="badge" hidden></span>
         </div>
-        <div id="busy" class="busy" hidden><span class="spinner" aria-hidden="true"></span>Procesando…</div>
+        <div id="busy" class="busy" hidden><span class="spinner" aria-hidden="true"></span><span data-i18n="busy">Processing…</span></div>
       </div>
 
       <div class="tool-row needs-result">
-        <div id="toolSeg" class="tools" role="radiogroup" aria-label="Herramienta">
-          <button type="button" role="radio" data-tool="inspect" aria-checked="true" title="Inspeccionar una celda"><svg class="i"><use href="#i-inspect" /></svg><span>Inspeccionar</span></button>
-          <button type="button" role="radio" data-tool="paint" aria-checked="false" title="Pintar con el color elegido"><svg class="i"><use href="#i-paint" /></svg><span>Pintar</span><i id="ink" class="ink"></i></button>
-          <button type="button" role="radio" data-tool="erase" aria-checked="false" title="Quitar retoques y protección"><svg class="i"><use href="#i-erase" /></svg><span>Borrar</span></button>
-          <button type="button" role="radio" data-tool="protect" aria-checked="false" title="Proteger: la celda conserva su color"><svg class="i"><use href="#i-protect" /></svg><span>Proteger</span></button>
-          <button type="button" role="radio" data-tool="frame" aria-checked="false" title="Encuadre: mover, escalar y rotar la imagen"><svg class="i"><use href="#i-frame" /></svg><span>Encuadre</span></button>
+        <div id="toolSeg" class="tools" role="radiogroup" aria-label="Tool" data-i18n-aria-label="tools">
+          <button type="button" role="radio" data-tool="inspect" aria-checked="true" title="Inspect a cell" data-i18n-title="tool.inspect.title"><svg class="i"><use href="#i-inspect" /></svg><span data-i18n="tool.inspect">Inspect</span></button>
+          <button type="button" role="radio" data-tool="paint" aria-checked="false" title="Paint with the chosen color" data-i18n-title="tool.paint.title"><svg class="i"><use href="#i-paint" /></svg><span data-i18n="tool.paint">Paint</span><i id="ink" class="ink"></i></button>
+          <button type="button" role="radio" data-tool="erase" aria-checked="false" title="Remove edits and protection" data-i18n-title="tool.erase.title"><svg class="i"><use href="#i-erase" /></svg><span data-i18n="tool.erase">Erase</span></button>
+          <button type="button" role="radio" data-tool="protect" aria-checked="false" title="Protect: the cell keeps its color" data-i18n-title="tool.protect.title"><svg class="i"><use href="#i-protect" /></svg><span data-i18n="tool.protect">Protect</span></button>
+          <button type="button" role="radio" data-tool="frame" aria-checked="false" title="Frame: move, scale and rotate the image" data-i18n-title="tool.frame.title"><svg class="i"><use href="#i-frame" /></svg><span data-i18n="tool.frame">Frame</span></button>
         </div>
         <div id="brushOpts" class="opts" hidden>
-          <div id="brushSeg" class="seg mini" role="radiogroup" aria-label="Tamaño del pincel">
-            <button type="button" role="radio" data-brush="1" aria-checked="true" title="Pincel 1"><i class="dot" style="--d: 4px"></i></button>
-            <button type="button" role="radio" data-brush="3" aria-checked="false" title="Pincel 3"><i class="dot" style="--d: 8px"></i></button>
-            <button type="button" role="radio" data-brush="5" aria-checked="false" title="Pincel 5"><i class="dot" style="--d: 12px"></i></button>
-            <button type="button" role="radio" data-brush="9" aria-checked="false" title="Pincel 9"><i class="dot" style="--d: 16px"></i></button>
+          <div id="brushSeg" class="seg mini" role="radiogroup" aria-label="Brush size" data-i18n-aria-label="brush.size">
+            <button type="button" role="radio" data-brush="1" aria-checked="true" title="Brush 1"><i class="dot" style="--d: 4px"></i></button>
+            <button type="button" role="radio" data-brush="3" aria-checked="false" title="Brush 3"><i class="dot" style="--d: 8px"></i></button>
+            <button type="button" role="radio" data-brush="5" aria-checked="false" title="Brush 5"><i class="dot" style="--d: 12px"></i></button>
+            <button type="button" role="radio" data-brush="9" aria-checked="false" title="Brush 9"><i class="dot" style="--d: 16px"></i></button>
           </div>
         </div>
         <div id="frameOpts" class="opts" hidden>
-          <label class="rotation" title="Rotación fina">
+          <label class="rotation" title="Fine rotation" data-i18n-title="frame.rotationFine">
             <svg class="i"><use href="#i-rotate" /></svg>
-            <input id="rotation" type="range" min="-45" max="45" step="0.1" value="0" aria-label="Rotación" />
+            <input id="rotation" type="range" min="-45" max="45" step="0.1" value="0" aria-label="Rotation" data-i18n-aria-label="frame.rotation" />
             <output id="rotationOut">0°</output>
           </label>
-          <output id="zoomOut" title="Zoom">100 %</output>
-          <button id="frameReset" class="btn ghost" type="button">Restablecer</button>
-          <button id="frameApply" class="btn primary" type="button">Aplicar</button>
+          <output id="zoomOut" title="Zoom" data-i18n-title="frame.zoom">100 %</output>
+          <button id="frameReset" class="btn ghost" type="button" data-i18n="frame.reset">Reset</button>
+          <button id="frameApply" class="btn primary" type="button" data-i18n="frame.apply">Apply</button>
         </div>
       </div>
     </section>
 
-    <aside class="panel needs-image" aria-label="Ajustes">
+    <aside class="panel needs-image" aria-label="Settings" data-i18n-aria-label="panel">
       <section class="sec" aria-labelledby="gridTitle">
-        <h2 id="gridTitle">Grid</h2>
+        <h2 id="gridTitle" data-i18n="grid.title">Grid</h2>
         <div class="grid-row">
-          <input id="colsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Columnas" title="Columnas" />
-          <button id="ratioLock" class="btn icon ghost" type="button" aria-pressed="true" aria-label="Mantener proporción" title="Mantener proporción"><svg class="i"><use href="#i-link" /></svg></button>
-          <input id="rowsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Filas" title="Filas" />
-          <button id="detectBtn" class="btn" type="button" title="Volver a detectar el grid"><svg class="i"><use href="#i-detect" /></svg><span class="label">Detectar</span></button>
+          <input id="colsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Columns" title="Columns" data-i18n-title="grid.cols" data-i18n-aria-label="grid.cols" />
+          <button id="ratioLock" class="btn icon ghost" type="button" aria-pressed="true" aria-label="Keep ratio" title="Keep ratio" data-i18n-title="grid.lock" data-i18n-aria-label="grid.lock"><svg class="i"><use href="#i-link" /></svg></button>
+          <input id="rowsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Rows" title="Rows" data-i18n-title="grid.rows" data-i18n-aria-label="grid.rows" />
+          <button id="detectBtn" class="btn" type="button" title="Detect the grid again" data-i18n-title="grid.detect.title"><svg class="i"><use href="#i-detect" /></svg><span class="label" data-i18n="grid.detect">Detect</span></button>
         </div>
         <p id="gridNote" class="note" hidden></p>
       </section>
 
       <section id="colorSec" class="sec needs-result" aria-labelledby="colorTitle">
         <div class="sec-head">
-          <h2 id="colorTitle">Colores <span id="colorCount" class="count"></span></h2>
-          <button id="paletteAdvancedBtn" class="btn ghost small" type="button" aria-pressed="false" title="Agrupar la paleta por familias, con niveles y un slider para reducir cada familia">Familias</button>
-          <button id="addColorBtn" class="btn icon ghost" type="button" aria-label="Añadir color" title="Añadir color"><svg class="i"><use href="#i-plus" /></svg></button>
-          <button id="colorMenuBtn" class="btn icon ghost" type="button" popovertarget="colorMenu" aria-label="Opciones de la paleta" title="Opciones de la paleta"><svg class="i"><use href="#i-more" /></svg></button>
+          <h2 id="colorTitle"><span data-i18n="colors.title">Colors</span> <span id="colorCount" class="count"></span></h2>
+          <button id="paletteAdvancedBtn" class="btn ghost small" type="button" aria-pressed="false" title="Group the palette into families, with levels and a slider to reduce each family" data-i18n-title="colors.families.title" data-i18n="colors.families">Families</button>
+          <button id="addColorBtn" class="btn icon ghost" type="button" aria-label="Add color" title="Add color" data-i18n-title="colors.add" data-i18n-aria-label="colors.add"><svg class="i"><use href="#i-plus" /></svg></button>
+          <button id="colorMenuBtn" class="btn icon ghost" type="button" popovertarget="colorMenu" aria-label="Palette options" title="Palette options" data-i18n-title="colors.menu" data-i18n-aria-label="colors.menu"><svg class="i"><use href="#i-more" /></svg></button>
         </div>
         <div class="levels">
           <div class="levels-head">
-            <span title="Lo que queda bajo el punto negro sale negro puro; sobre el blanco, blanco puro. Más al centro, más contraste.">Niveles</span>
-            <div id="levelsTarget" class="seg mini" role="radiogroup" aria-label="Aplicar los niveles en">
-              <button type="button" role="radio" data-target="image" aria-checked="true" title="Sobre los colores de las celdas, antes de sacar la paleta">Imagen</button>
-              <button type="button" role="radio" data-target="palette" aria-checked="false" title="Sobre la paleta ya sacada">Paleta</button>
+            <span title="Anything below the black point becomes pure black; above the white point, pure white. The closer to the center, the more contrast." data-i18n-title="levels.title" data-i18n="levels">Levels</span>
+            <div id="levelsTarget" class="seg mini" role="radiogroup" aria-label="Apply levels to" data-i18n-aria-label="levels.target">
+              <button type="button" role="radio" data-target="image" aria-checked="true" title="On the cell colors, before the palette is extracted" data-i18n-title="levels.image.title" data-i18n="levels.image">Image</button>
+              <button type="button" role="radio" data-target="palette" aria-checked="false" title="On the palette already extracted" data-i18n-title="levels.palette.title" data-i18n="levels.palette">Palette</button>
             </div>
           </div>
           <div id="levelsTrack" class="levels-track">
             <i id="levelsCutBlack" class="cut black"></i><i id="levelsCutWhite" class="cut white"></i>
-            <input id="levelBlack" type="range" min="0" max="255" step="1" aria-label="Punto negro" />
-            <input id="levelWhite" type="range" min="0" max="255" step="1" aria-label="Punto blanco" />
+            <input id="levelBlack" type="range" min="0" max="255" step="1" aria-label="Black point" data-i18n-aria-label="levels.black" />
+            <input id="levelWhite" type="range" min="0" max="255" step="1" aria-label="White point" data-i18n-aria-label="levels.white" />
           </div>
-          <div class="levels-values"><output id="levelBlackOut"></output><button id="levelsReset" class="btn ghost small" type="button">Por defecto</button><output id="levelWhiteOut"></output></div>
+          <div class="levels-values"><output id="levelBlackOut"></output><button id="levelsReset" class="btn ghost small" type="button" data-i18n="levels.reset">Default</button><output id="levelWhiteOut"></output></div>
         </div>
         <label class="amount">
-          <span>Menos</span>
-          <input id="amount" type="range" min="0" max="99" step="1" aria-label="Cantidad de colores" />
-          <span>Más</span>
+          <span data-i18n="colors.less">Fewer</span>
+          <input id="amount" type="range" min="0" max="99" step="1" aria-label="Number of colors" data-i18n-aria-label="colors.amount" />
+          <span data-i18n="colors.more">More</span>
         </label>
-        <div id="swatches" class="swatches" role="listbox" aria-label="Paleta"></div>
+        <div id="swatches" class="swatches" role="listbox" aria-label="Palette" data-i18n-aria-label="levels.palette"></div>
       </section>
 
       <section id="cellSec" class="sec" aria-labelledby="cellTitle" hidden>
         <div class="sec-head">
-          <h2 id="cellTitle">Celda <small id="cellPos"></small></h2>
-          <button id="cellClose" class="btn icon ghost" type="button" aria-label="Cerrar celda" title="Cerrar"><svg class="i"><use href="#i-close" /></svg></button>
+          <h2 id="cellTitle"><span data-i18n="cell.title">Cell</span> <small id="cellPos"></small></h2>
+          <button id="cellClose" class="btn icon ghost" type="button" aria-label="Close cell" title="Close" data-i18n-title="close" data-i18n-aria-label="cell.close"><svg class="i"><use href="#i-close" /></svg></button>
         </div>
         <div class="chain">
-          <figure><i id="cellColor" class="chip"></i><figcaption>Color</figcaption></figure>
+          <figure><i id="cellColor" class="chip"></i><figcaption data-i18n="cell.color">Color</figcaption></figure>
           <span class="arrow" aria-hidden="true">→</span>
-          <figure><i id="cellSelf" class="chip"></i><figcaption>Propio</figcaption></figure>
+          <figure><i id="cellSelf" class="chip"></i><figcaption data-i18n="step.self">Own</figcaption></figure>
           <span class="arrow" aria-hidden="true">→</span>
-          <figure><i id="cellFinal" class="chip"></i><figcaption>Final</figcaption></figure>
+          <figure><i id="cellFinal" class="chip"></i><figcaption data-i18n="step.final">Final</figcaption></figure>
         </div>
         <p id="cellToken" class="token-name"></p>
-        <div class="meter" title="Confianza del voto">
-          <span>Confianza</span>
+        <div class="meter" title="Vote confidence" data-i18n-title="cell.confidence.title">
+          <span data-i18n="view.confidence">Confidence</span>
           <span class="track"><i id="cellConfBar"></i></span>
           <output id="cellConf"></output>
         </div>
         <p id="cellFlags" class="flags" hidden></p>
-        <div class="candidates-head"><span>Candidatos</span><button id="cellReset" class="btn ghost small" type="button" hidden>Quitar retoque</button></div>
-        <div id="cellCandidates" class="candidates" role="group" aria-label="Candidatos: elige uno para fijarlo"></div>
+        <div class="candidates-head"><span data-i18n="cell.candidates">Candidates</span><button id="cellReset" class="btn ghost small" type="button" hidden data-i18n="cell.reset">Remove edit</button></div>
+        <div id="cellCandidates" class="candidates" role="group" aria-label="Candidates: pick one to pin it" data-i18n-aria-label="cell.candidates.aria"></div>
         <details class="fold">
-          <summary>Voto por capas</summary>
+          <summary data-i18n="cell.votes">Vote by layer</summary>
           <div id="cellVotes" class="votes"></div>
         </details>
       </section>
 
       <details id="advanced" class="sec fold needs-result">
-        <summary>Avanzado</summary>
+        <summary data-i18n="adv">Advanced</summary>
         <div class="adv">
           <fieldset class="toggles">
-            <legend>Capas</legend>
-            <label><input type="checkbox" data-setting="enableCardinal" /> Bonus</label>
-            <label><input type="checkbox" data-setting="enableChain" /> Cadena</label>
-            <label><input type="checkbox" data-setting="enableDiagonal" /> Diagonal</label>
+            <legend data-i18n="adv.layers">Layers</legend>
+            <label><input type="checkbox" data-setting="enableCardinal" /> <span data-i18n="adv.bonus">Bonus</span></label>
+            <label><input type="checkbox" data-setting="enableChain" /> <span data-i18n="adv.chain">Chain</span></label>
+            <label><input type="checkbox" data-setting="enableDiagonal" /> <span data-i18n="adv.diagonal">Diagonal</span></label>
           </fieldset>
           <fieldset class="toggles">
-            <legend>Guardas</legend>
-            <label><input type="checkbox" data-setting="enableTopologyGuard" /> Líneas</label>
-            <label><input type="checkbox" data-setting="enableAccentGuard" /> Acentos</label>
+            <legend data-i18n="adv.guards">Guards</legend>
+            <label><input type="checkbox" data-setting="enableTopologyGuard" /> <span data-i18n="adv.lines">Lines</span></label>
+            <label><input type="checkbox" data-setting="enableAccentGuard" /> <span data-i18n="adv.accents">Accents</span></label>
           </fieldset>
           <fieldset class="toggles">
-            <legend>Antes del voto</legend>
-            <label><input type="checkbox" data-setting="enableRealign" /> Reacomodo 0.5×</label>
-            <label><input type="checkbox" data-setting="enableHueSupport" /> Respaldo de tono</label>
+            <legend data-i18n="adv.preVote">Before the vote</legend>
+            <label><input type="checkbox" data-setting="enableRealign" /> <span data-i18n="adv.realign">0.5× realign</span></label>
+            <label><input type="checkbox" data-setting="enableHueSupport" /> <span data-i18n="adv.hue">Hue check</span></label>
           </fieldset>
           <fieldset class="weights">
-            <legend>Pesos del voto</legend>
-            <label>Self<input type="number" min="0" max="100" data-setting="selfWeight" /></label>
-            <label>Bonus<input type="number" min="0" max="100" data-setting="bonusWeight" /></label>
-            <label>Cadena<input type="number" min="0" max="100" data-setting="chainWeight" /></label>
-            <label>Diag.<input type="number" min="0" max="100" data-setting="diagonalWeight" /></label>
-            <label>Ref. diag.<input type="number" min="0" max="100" data-setting="diagonalReinforcement" /></label>
+            <legend data-i18n="adv.weights">Vote weights</legend>
+            <label><span data-i18n="adv.w.self">Self</span><input type="number" min="0" max="100" data-setting="selfWeight" /></label>
+            <label><span data-i18n="adv.w.bonus">Bonus</span><input type="number" min="0" max="100" data-setting="bonusWeight" /></label>
+            <label><span data-i18n="adv.w.chain">Chain</span><input type="number" min="0" max="100" data-setting="chainWeight" /></label>
+            <label><span data-i18n="adv.w.diagonal">Diag.</span><input type="number" min="0" max="100" data-setting="diagonalWeight" /></label>
+            <label><span data-i18n="adv.w.diagonalRef">Diag. ref.</span><input type="number" min="0" max="100" data-setting="diagonalReinforcement" /></label>
           </fieldset>
           <div class="process">
-            <span>Proceso</span>
-            <button id="playBtn" class="btn icon ghost" type="button" aria-label="Ver el proceso paso a paso" title="Ver el proceso"><svg class="i"><use href="#i-play" /></svg></button>
-            <input id="processStep" type="range" min="0" max="5" step="1" value="5" aria-label="Paso del proceso" />
+            <span data-i18n="adv.process">Process</span>
+            <button id="playBtn" class="btn icon ghost" type="button" aria-label="Watch the process step by step" title="Watch the process" data-i18n-title="adv.play" data-i18n-aria-label="adv.play.aria"><svg class="i"><use href="#i-play" /></svg></button>
+            <input id="processStep" type="range" min="0" max="5" step="1" value="5" aria-label="Process step" data-i18n-aria-label="adv.step" />
             <output id="processOut">Final</output>
           </div>
           <div class="adv-actions">
-            <button id="resetWeights" class="btn ghost small" type="button">Pesos por defecto</button>
-            <button id="clearEdits" class="btn ghost small" type="button">Quitar todos los retoques</button>
+            <button id="resetWeights" class="btn ghost small" type="button" data-i18n="adv.resetWeights">Default weights</button>
+            <button id="clearEdits" class="btn ghost small" type="button" data-i18n="adv.clearEdits">Remove all edits</button>
           </div>
         </div>
       </details>
@@ -256,15 +257,16 @@
   </main>
 
   <div id="colorMenu" class="menu" popover>
-    <button type="button" class="menu-item" data-palette="remove">Quitar el elegido</button>
-    <button type="button" class="menu-item" data-palette="restore">Restaurar quitados</button>
-    <button type="button" class="menu-item" data-palette="import">Importar paleta…</button>
-    <button type="button" class="menu-item" data-palette="export">Exportar .hex</button>
+    <button type="button" class="menu-item" data-palette="remove" data-i18n="palette.remove">Remove selected</button>
+    <button type="button" class="menu-item" data-palette="restore" data-i18n="palette.restore">Restore removed</button>
+    <button type="button" class="menu-item" data-palette="import" data-i18n="palette.import">Import palette…</button>
+    <button type="button" class="menu-item" data-palette="export" data-i18n="palette.export">Export .hex</button>
   </div>
   <input id="colorPicker" class="offscreen" type="color" value="#101820" tabindex="-1" aria-hidden="true" />
   <input id="paletteFile" type="file" accept=".hex,.txt,.gpl,.json" hidden />
-  <div id="dropHint" class="drop-hint" hidden>Suelta la imagen</div>
+  <div id="dropHint" class="drop-hint" hidden data-i18n="drop">Drop the image</div>
 
+  <script src="i18n.js"></script>
   <script src="core.js"></script>
   <script src="grid.js"></script>
   <script src="app.js"></script>

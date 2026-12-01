@@ -750,9 +750,10 @@ const PixelForgeCore = (() => {
       return lab;
     };
     const state = colors.map(c => closestToken(classify, c).id);
-    const note = (i, kind, token, reason) => {
+    // reason es el texto en español; info lleva los datos para escribirlo en otro idioma.
+    const note = (i, kind, token, reason, info) => {
       if (!fixes.has(i)) fixes.set(i, []);
-      fixes.get(i).push({ kind, token, reason });
+      fixes.get(i).push({ kind, token, reason, info });
       state[i] = token;
     };
 
@@ -847,12 +848,13 @@ const PixelForgeCore = (() => {
         const axis = run[0].dir === 'h' ? 'fila' : 'columna', k = run[0].k;
         const span = `${run[0].dir === 'h' ? 'columnas' : 'filas'} ${run[0].t + 1}–${run[run.length - 1].t + 1}`;
         const where = `línea ${hexOf(run[0].X)} a media celda entre ${axis}s ${k + 1} y ${k + 2} (${span}; ${Math.round(sa * 100)} % y ${Math.round(sb * 100)} %)`;
+        const info = { dir: run[0].dir, line: hexOf(run[0].X), a: k + 1, b: k + 2, from: run[0].t + 1, to: run[run.length - 1].t + 1, shareA: Math.round(sa * 100), shareB: Math.round(sb * 100) };
         for (const f of run) {
           const [owner, other, otherRest] = toA ? [f.a, f.b, f.restB] : [f.b, f.a, f.restA];
           const free = (i, t) => !decided.has(i) && !(forbid.get(i) || new Set()).has(t);
-          if (state[owner] !== f.X && free(owner, f.X)) note(owner, 'reacomodo', f.X, `Reacomodo 0.5×: ${where}; va en esta ${axis}.`);
+          if (state[owner] !== f.X && free(owner, f.X)) note(owner, 'reacomodo', f.X, `Reacomodo 0.5×: ${where}; va en esta ${axis}.`, { ...info, here: true });
           decided.add(owner);
-          if (state[other] === f.X && free(other, otherRest)) note(other, 'reacomodo', otherRest, `Reacomodo 0.5×: ${where}; va en la ${axis} vecina y aquí queda lo que hay sin ella.`);
+          if (state[other] === f.X && free(other, otherRest)) note(other, 'reacomodo', otherRest, `Reacomodo 0.5×: ${where}; va en la ${axis} vecina y aquí queda lo que hay sin ella.`, { ...info, here: false });
           if (!forbid.has(other)) forbid.set(other, new Set());
           forbid.get(other).add(f.X);
           decided.add(other);
@@ -907,7 +909,8 @@ const PixelForgeCore = (() => {
         // Si el reemplazo queda mucho más lejos del color de la celda, es peor el remedio.
         if (!alt || labDist(p, tokenLab.get(alt)) > labDist(p, tokenLab.get(tok)) + Hs.maxExtra) continue;
         const { n, hues } = huesOf(i);
-        note(i, 'tono', alt, `Respaldo de tono: ${hexOf(tok)} (tono ${Math.round(hueOfLab(tokenLab.get(tok)).h)}°) era el más cercano, pero de los ${hues.length} de ${n} pixeles con color de la celda menos del ${Math.round(Hs.share * 100)} % tiene un tono a ±${Hs.tol}° de él.`);
+        note(i, 'tono', alt, `Respaldo de tono: ${hexOf(tok)} (tono ${Math.round(hueOfLab(tokenLab.get(tok)).h)}°) era el más cercano, pero de los ${hues.length} de ${n} pixeles con color de la celda menos del ${Math.round(Hs.share * 100)} % tiene un tono a ±${Hs.tol}° de él.`,
+          { token: hexOf(tok), hue: Math.round(hueOfLab(tokenLab.get(tok)).h), colored: hues.length, n, share: Math.round(Hs.share * 100), tol: Hs.tol });
       }
     }
   }
