@@ -1357,6 +1357,57 @@
     }
   }
 
+  // Mascota: una chispa de la forja. La punta de la llama se mece y de vez en cuando parpadea.
+  const MASCOT = [
+    '......o.....',
+    '.....ofo....',
+    '.....ofo....',
+    '....ofhfo...',
+    '...ofhhfo.o.',
+    '..ofhhhfoofo',
+    '.ofhhyhhffo.',
+    '.ofhyyyhhfo.',
+    'ofhheyyehhfo',
+    'ofhhyyyyhhfo',
+    'ofhhhymyhhfo',
+    '.ofhhyyhhfo.',
+    '..offhhhffo.',
+    '...oooooo...'
+  ];
+  const MASCOT_COLORS = { o: '#d9480f', f: '#ff8a3d', h: '#ffb347', y: '#ffe58a', e: '#2a1a12', m: '#d9480f' };
+  function drawMascot(frame) {
+    const ctx = $('mascot').getContext('2d');
+    ctx.clearRect(0, 0, 12, 14);
+    const sway = frame % 4 === 1 ? 1 : frame % 4 === 3 ? -1 : 0, blink = frame % 16 === 15;
+    MASCOT.forEach((line, y) => [...line].forEach((c, x) => {
+      if (c === '.') return;
+      ctx.fillStyle = MASCOT_COLORS[blink && c === 'e' ? 'y' : c];
+      ctx.fillRect(x + (y < 2 ? sway : 0), y, 1, 1);
+    }));
+  }
+
+  let tipTimer = 0, tipFrames = 0;
+  function showTip(text) {
+    const tip = $('tip');
+    $('tipText').textContent = text;
+    tip.hidden = false;
+    tip.classList.remove('in', 'out');
+    void tip.offsetWidth; // vuelve a empezar la animación de entrada
+    tip.classList.add('in');
+    let frame = 0;
+    drawMascot(frame);
+    clearInterval(tipFrames);
+    tipFrames = setInterval(() => drawMascot(++frame), 180);
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(hideTip, 5000);
+  }
+  function hideTip() {
+    const tip = $('tip');
+    clearTimeout(tipTimer);
+    tip.classList.add('out');
+    tipTimer = setTimeout(() => { tip.hidden = true; clearInterval(tipFrames); }, 250);
+  }
+
   // ---- Eventos ----
   function setTool(tool) {
     if (tool === state.tool) return;
@@ -1565,6 +1616,7 @@
       nudge(dx, dy);
     }));
     $('nudgeReset').addEventListener('click', () => nudge(-state.nudge.x, -state.nudge.y));
+    $('tip').addEventListener('click', hideTip);
     $('gridBtn').addEventListener('click', () => {
       const open = $('gridBtn').getAttribute('aria-expanded') !== 'true';
       $('gridBtn').setAttribute('aria-expanded', String(open));
@@ -1574,6 +1626,8 @@
     $('fineToggle').addEventListener('click', () => {
       if (!state.source || state.busy) return;
       state.fine = !state.fine;
+      if (state.fine) showTip(t('grid.fine.tip'));
+      else if (!$('tip').hidden) hideTip();
       state.nudge = { x: 0, y: 0 };
       processSource(false);
     });

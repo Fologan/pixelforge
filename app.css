@@ -77,6 +77,25 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 .home { display: flex; border-radius: 2px; }
 #wordmark { width: 128px; height: 16px; image-rendering: pixelated; }
 .grow { flex: 1; }
+/* Mascota: una chispa de la forja que asoma junto a la ayuda unos segundos y se va sola. */
+.tip { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.tip[hidden] { display: none; }
+.tip-bubble {
+  position: relative; margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--raised); color: var(--text); font-size: 12.5px; white-space: nowrap;
+}
+.tip-bubble::after {
+  content: ''; position: absolute; right: -5px; top: 50%; width: 8px; height: 8px; background: var(--raised);
+  border-top: 1px solid var(--line); border-right: 1px solid var(--line); transform: translateY(-50%) rotate(45deg);
+}
+#mascot { width: 36px; height: 42px; image-rendering: pixelated; }
+.tip.in #mascot { animation: mascot-hop .5s cubic-bezier(.3, 1.6, .5, 1) both, mascot-bob 1.6s ease-in-out .5s infinite; }
+.tip.in .tip-bubble { animation: bubble-pop .35s cubic-bezier(.3, 1.5, .5, 1) .15s both; transform-origin: right center; }
+.tip.out { animation: tip-out .25s ease forwards; }
+@keyframes mascot-hop { from { transform: translateY(12px) scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes mascot-bob { 50% { transform: translateY(-3px); } }
+@keyframes bubble-pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes tip-out { to { transform: translateY(-6px); opacity: 0; } }
 .status { margin: 0 0 0 auto; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status b { color: var(--text); font-weight: 600; }
 .status .warn { color: var(--warn); }
@@ -400,6 +419,7 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 }
 
 @media (max-width: 760px) {
+  .tip { display: none; }
   .bar { flex-wrap: wrap; row-gap: 0; padding: 4px 8px; }
   .bar .label { display: none; }
   .bar .btn { width: var(--tap); padding: 0; }
