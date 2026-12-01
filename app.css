@@ -78,23 +78,28 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 #wordmark { width: 128px; height: 16px; image-rendering: pixelated; }
 .grow { flex: 1; }
 /* Mascota: una chispa de la forja que asoma junto a la ayuda unos segundos y se va sola. */
-.tip { display: flex; align-items: center; gap: 10px; cursor: pointer; }
-.tip[hidden] { display: none; }
+/* Mascota: una chispa de la forja junto a la ayuda. En reposo es gris; se pinta y se mueve
+   cuando habla o cuando se le da clic. */
+.tip { display: flex; align-items: center; gap: 10px; }
 .tip-bubble {
   position: relative; margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px;
-  background: var(--raised); color: var(--text); font-size: 12.5px; white-space: nowrap;
+  background: var(--raised); color: var(--text); font-size: 12.5px; white-space: nowrap; cursor: pointer;
 }
+.tip-bubble[hidden] { display: none; }
 .tip[data-tone="warn"] .tip-bubble { color: var(--warn); }
 .tip[data-tone="bad"] .tip-bubble { color: var(--bad); }
 .tip-bubble::after {
   content: ''; position: absolute; right: -5px; top: 50%; width: 8px; height: 8px; background: var(--raised);
   border-top: 1px solid var(--line); border-right: 1px solid var(--line); transform: translateY(-50%) rotate(45deg);
 }
-#mascot { width: 36px; height: 42px; image-rendering: pixelated; }
-.tip.in #mascot { animation: mascot-hop .5s cubic-bezier(.3, 1.6, .5, 1) both, mascot-bob 1.6s ease-in-out .5s infinite; }
-.tip.in .tip-bubble { animation: bubble-pop .35s cubic-bezier(.3, 1.5, .5, 1) .15s both; transform-origin: right center; }
-.tip.out { animation: tip-out .25s ease forwards; }
-@keyframes mascot-hop { from { transform: translateY(12px) scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+.mascot { display: flex; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 6px; }
+.mascot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#mascot { width: 36px; height: 42px; image-rendering: pixelated; filter: grayscale(1) brightness(.85); transition: filter .3s ease; }
+.mascot:hover #mascot { filter: grayscale(.6); }
+.tip.talk #mascot { filter: none; animation: mascot-hop .5s cubic-bezier(.3, 1.6, .5, 1) both, mascot-bob 1.6s ease-in-out .5s infinite; }
+.tip.talk .tip-bubble { animation: bubble-pop .35s cubic-bezier(.3, 1.5, .5, 1) .15s both; transform-origin: right center; }
+.tip.out .tip-bubble { animation: tip-out .25s ease forwards; }
+@keyframes mascot-hop { 40% { transform: translateY(-8px) scale(1.08); } to { transform: none; } }
 @keyframes mascot-bob { 50% { transform: translateY(-3px); } }
 @keyframes bubble-pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes tip-out { to { transform: translateY(-6px); opacity: 0; } }

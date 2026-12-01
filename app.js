@@ -1425,27 +1425,39 @@
     }));
   }
 
-  let tipTimer = 0, tipFrames = 0;
-  function showTip(text, tone = '') {
+  // La chispa en reposo es gris y quieta; al hablar (o al darle clic) se pinta, salta y la
+  // llama se mece. Un clic repite el último aviso.
+  let tipTimer = 0, tipFrames = 0, lastTip = null;
+  const talking = () => $('tip').classList.contains('talk') && !$('tip').classList.contains('out');
+  function wakeMascot(ms) {
     const tip = $('tip');
-    $('tipText').textContent = text;
-    tip.dataset.tone = tone;
-    tip.hidden = false;
-    tip.classList.remove('in', 'out');
+    tip.classList.remove('talk', 'out');
     void tip.offsetWidth; // vuelve a empezar la animación de entrada
-    tip.classList.add('in');
+    tip.classList.add('talk');
     let frame = 0;
     drawMascot(frame);
     clearInterval(tipFrames);
     tipFrames = setInterval(() => drawMascot(++frame), 180);
     clearTimeout(tipTimer);
-    tipTimer = setTimeout(hideTip, 5000);
+    tipTimer = setTimeout(hideTip, ms);
+  }
+  function showTip(text, tone = '') {
+    lastTip = { text, tone };
+    $('tipText').textContent = text;
+    $('tip').dataset.tone = tone;
+    $('tipText').hidden = false;
+    wakeMascot(5000);
   }
   function hideTip() {
     const tip = $('tip');
     clearTimeout(tipTimer);
     tip.classList.add('out');
-    tipTimer = setTimeout(() => { tip.hidden = true; clearInterval(tipFrames); }, 250);
+    tipTimer = setTimeout(() => {
+      tip.classList.remove('talk', 'out');
+      $('tipText').hidden = true;
+      clearInterval(tipFrames);
+      drawMascot(0);
+    }, 250);
   }
 
   // ---- Eventos ----
@@ -1656,7 +1668,12 @@
       nudge(dx, dy);
     }));
     $('nudgeReset').addEventListener('click', () => nudge(-state.nudge.x, -state.nudge.y));
-    $('tip').addEventListener('click', hideTip);
+    $('tipText').addEventListener('click', hideTip);
+    $('mascotBtn').addEventListener('click', () => {
+      if (talking()) hideTip();
+      else if (lastTip) showTip(lastTip.text, lastTip.tone);
+      else wakeMascot(1800);
+    });
     $('gridBtn').addEventListener('click', () => {
       const open = $('gridBtn').getAttribute('aria-expanded') !== 'true';
       $('gridBtn').setAttribute('aria-expanded', String(open));
@@ -1667,7 +1684,7 @@
       if (!state.source || state.busy) return;
       state.fine = !state.fine;
       if (state.fine) showTip(t('grid.fine.tip'));
-      else if (!$('tip').hidden) hideTip();
+      else if (talking()) hideTip();
       state.nudge = { x: 0, y: 0 };
       processSource(false);
     });
@@ -1854,6 +1871,7 @@
   applyLanguage();
   loadColorModes();
   drawWordmark();
+  drawMascot(0);
   bind();
   refresh();
 
