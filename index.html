@@ -26,6 +26,7 @@
     <symbol id="i-more" viewBox="0 0 20 20"><path d="M4.5 10h.1 M10 10h.1 M15.5 10h.1"/></symbol>
     <symbol id="i-close" viewBox="0 0 20 20"><path d="M5 5l10 10 M15 5 5 15"/></symbol>
     <symbol id="i-link" viewBox="0 0 20 20"><path d="M8 12l4-4 M9 5.5l1.5-1.5a3 3 0 0 1 4.5 4.5L13.5 10 M11 14.5 9.5 16A3 3 0 0 1 5 11.5L6.5 10"/></symbol>
+    <symbol id="i-fine" viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1"/><path d="M10 3.5v13 M3.5 10h13"/></symbol>
     <symbol id="i-chev" viewBox="0 0 20 20"><path d="M6 12.5l4-4 4 4"/></symbol>
     <symbol id="i-play"viewBox="0 0 20 20"><path d="M6 4.5v11l9-5.5z"/></symbol>
     <symbol id="i-rotate" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 1.8-4.3 M3.8 3v3.5h3.5"/></symbol>
@@ -154,42 +155,64 @@
     </section>
 
     <aside class="panel needs-image" aria-label="Settings" data-i18n-aria-label="panel">
-      <section class="sec refine">
-        <h2 id="gridTitle" class="refine-head">
-          <button id="refineBtn" type="button" aria-expanded="false" aria-controls="refineBody">
-            <span data-i18n="refine.title">Refine</span>
-            <small id="refineSummary"></small>
+      <section class="sec grid">
+        <h2 id="gridTitle" class="grid-head">
+          <button id="gridBtn" type="button" aria-expanded="false" aria-controls="gridBody">
+            <span data-i18n="grid.title">Grid</span>
+            <small id="gridSummary"></small>
             <svg class="i chev" aria-hidden="true"><use href="#i-chev" /></svg>
           </button>
         </h2>
-        <div id="refineBody" class="refine-body" inert>
-          <div class="refine-inner">
-            <div class="grid-row">
-              <input id="colsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Columns" title="Columns" data-i18n-title="grid.cols" data-i18n-aria-label="grid.cols" />
-              <button id="ratioLock" class="btn icon ghost" type="button" aria-pressed="true" aria-label="Keep ratio" title="Keep ratio" data-i18n-title="grid.lock" data-i18n-aria-label="grid.lock"><svg class="i"><use href="#i-link" /></svg></button>
-              <input id="rowsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Rows" title="Rows" data-i18n-title="grid.rows" data-i18n-aria-label="grid.rows" />
-              <button id="detectBtn" class="btn" type="button" title="Detect the grid again" data-i18n-title="grid.detect.title"><svg class="i"><use href="#i-detect" /></svg><span class="label" data-i18n="grid.detect">Detect</span></button>
+        <div id="gridBody" class="grid-body" inert>
+          <div class="grid-inner">
+            <div class="pad" role="group" aria-label="Move the grid half a cell" title="If the cells fall on the edges, move the grid half a cell" data-i18n-title="grid.nudge.title" data-i18n-aria-label="grid.nudge.aria">
+              <button type="button" class="up" data-nudge="0,-1" aria-label="Half a cell up" data-i18n-aria-label="grid.nudge.upAria"><svg class="i"><use href="#i-chev" /></svg></button>
+              <button type="button" class="left" data-nudge="-1,0" aria-label="Half a cell left" data-i18n-aria-label="grid.nudge.leftAria"><svg class="i"><use href="#i-chev" /></svg></button>
+              <button id="nudgeReset" type="button" class="center" aria-label="Back to the detected position" title="Back to the detected position" data-i18n-aria-label="grid.nudge.reset" data-i18n-title="grid.nudge.reset"><i></i></button>
+              <button type="button" class="right" data-nudge="1,0" aria-label="Half a cell right" data-i18n-aria-label="grid.nudge.rightAria"><svg class="i"><use href="#i-chev" /></svg></button>
+              <button type="button" class="down" data-nudge="0,1" aria-label="Half a cell down" data-i18n-aria-label="grid.nudge.downAria"><svg class="i"><use href="#i-chev" /></svg></button>
             </div>
-            <div class="nudge" title="If the cells fall on the edges, move the grid half a cell" data-i18n-title="grid.nudge.title">
-              <div class="pad" role="group" aria-label="Move the grid half a cell" data-i18n-aria-label="grid.nudge.aria">
-                <button type="button" class="up" data-nudge="0,-1" aria-label="Half a cell up" data-i18n-aria-label="grid.nudge.upAria"><svg class="i"><use href="#i-chev" /></svg></button>
-                <button type="button" class="left" data-nudge="-1,0" aria-label="Half a cell left" data-i18n-aria-label="grid.nudge.leftAria"><svg class="i"><use href="#i-chev" /></svg></button>
-                <button id="nudgeReset" type="button" class="center" aria-label="Back to the detected position" title="Back to the detected position" data-i18n-aria-label="grid.nudge.reset" data-i18n-title="grid.nudge.reset"><i></i></button>
-                <button type="button" class="right" data-nudge="1,0" aria-label="Half a cell right" data-i18n-aria-label="grid.nudge.rightAria"><svg class="i"><use href="#i-chev" /></svg></button>
-                <button type="button" class="down" data-nudge="0,1" aria-label="Half a cell down" data-i18n-aria-label="grid.nudge.downAria"><svg class="i"><use href="#i-chev" /></svg></button>
+            <div class="grid-controls">
+              <div class="grid-row">
+                <input id="colsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Columns" title="Columns" data-i18n-title="grid.cols" data-i18n-aria-label="grid.cols" />
+                <button id="ratioLock" class="btn icon ghost" type="button" aria-pressed="true" aria-label="Keep ratio" title="Keep ratio" data-i18n-title="grid.lock" data-i18n-aria-label="grid.lock"><svg class="i"><use href="#i-link" /></svg></button>
+                <input id="rowsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Rows" title="Rows" data-i18n-title="grid.rows" data-i18n-aria-label="grid.rows" />
               </div>
-              <div class="nudge-text">
-                <span id="nudgeLabel">Nudge ½ cell</span>
-                <output id="nudgeOut"></output>
+              <div class="grid-row">
+                <button id="detectBtn" class="btn" type="button" title="Detect the grid again" data-i18n-title="grid.detect.title"><svg class="i"><use href="#i-detect" /></svg><span class="label" data-i18n="grid.detect">Detect</span></button>
+                <button id="fineToggle" class="btn" type="button" aria-pressed="false" title="Split every cell in four" data-i18n-title="grid.fine.title"><svg class="i"><use href="#i-fine" /></svg><span class="label" data-i18n="grid.fine">Precision</span></button>
               </div>
             </div>
-            <label class="fine" title="Splits every cell in four: twice the columns and rows. The nudge then moves a quarter of the detected cell." data-i18n-title="refine.fine.title">
-              <input id="fineToggle" type="checkbox" />
-              <span><span data-i18n="refine.fine">More precision</span><small id="fineHint"></small></span>
-            </label>
           </div>
         </div>
         <p id="gridNote" class="note" hidden></p>
+      </section>
+
+      <section id="cellSec" class="sec" aria-labelledby="cellTitle" hidden>
+        <div class="sec-head">
+          <h2 id="cellTitle"><span data-i18n="cell.title">Cell</span> <small id="cellPos"></small></h2>
+          <button id="cellClose" class="btn icon ghost" type="button" aria-label="Close cell" title="Close" data-i18n-title="close" data-i18n-aria-label="cell.close"><svg class="i"><use href="#i-close" /></svg></button>
+        </div>
+        <div class="chain">
+          <figure><i id="cellColor" class="chip"></i><figcaption data-i18n="cell.color">Color</figcaption></figure>
+          <span class="arrow" aria-hidden="true">→</span>
+          <figure><i id="cellSelf" class="chip"></i><figcaption data-i18n="step.self">Own</figcaption></figure>
+          <span class="arrow" aria-hidden="true">→</span>
+          <figure><i id="cellFinal" class="chip"></i><figcaption data-i18n="step.final">Final</figcaption></figure>
+        </div>
+        <p id="cellToken" class="token-name"></p>
+        <div class="meter" title="Vote confidence" data-i18n-title="cell.confidence.title">
+          <span data-i18n="view.confidence">Confidence</span>
+          <span class="track"><i id="cellConfBar"></i></span>
+          <output id="cellConf"></output>
+        </div>
+        <p id="cellFlags" class="flags" hidden></p>
+        <div class="candidates-head"><span data-i18n="cell.candidates">Candidates</span><button id="cellReset" class="btn ghost small" type="button" hidden data-i18n="cell.reset">Remove edit</button></div>
+        <div id="cellCandidates" class="candidates" role="group" aria-label="Candidates: pick one to pin it" data-i18n-aria-label="cell.candidates.aria"></div>
+        <details class="fold">
+          <summary data-i18n="cell.votes">Vote by layer</summary>
+          <div id="cellVotes" class="votes"></div>
+        </details>
       </section>
 
       <section id="colorSec" class="sec needs-result" aria-labelledby="colorTitle">
@@ -220,33 +243,6 @@
           <span data-i18n="colors.more">More</span>
         </label>
         <div id="swatches" class="swatches" role="listbox" aria-label="Palette" data-i18n-aria-label="levels.palette"></div>
-      </section>
-
-      <section id="cellSec" class="sec" aria-labelledby="cellTitle" hidden>
-        <div class="sec-head">
-          <h2 id="cellTitle"><span data-i18n="cell.title">Cell</span> <small id="cellPos"></small></h2>
-          <button id="cellClose" class="btn icon ghost" type="button" aria-label="Close cell" title="Close" data-i18n-title="close" data-i18n-aria-label="cell.close"><svg class="i"><use href="#i-close" /></svg></button>
-        </div>
-        <div class="chain">
-          <figure><i id="cellColor" class="chip"></i><figcaption data-i18n="cell.color">Color</figcaption></figure>
-          <span class="arrow" aria-hidden="true">→</span>
-          <figure><i id="cellSelf" class="chip"></i><figcaption data-i18n="step.self">Own</figcaption></figure>
-          <span class="arrow" aria-hidden="true">→</span>
-          <figure><i id="cellFinal" class="chip"></i><figcaption data-i18n="step.final">Final</figcaption></figure>
-        </div>
-        <p id="cellToken" class="token-name"></p>
-        <div class="meter" title="Vote confidence" data-i18n-title="cell.confidence.title">
-          <span data-i18n="view.confidence">Confidence</span>
-          <span class="track"><i id="cellConfBar"></i></span>
-          <output id="cellConf"></output>
-        </div>
-        <p id="cellFlags" class="flags" hidden></p>
-        <div class="candidates-head"><span data-i18n="cell.candidates">Candidates</span><button id="cellReset" class="btn ghost small" type="button" hidden data-i18n="cell.reset">Remove edit</button></div>
-        <div id="cellCandidates" class="candidates" role="group" aria-label="Candidates: pick one to pin it" data-i18n-aria-label="cell.candidates.aria"></div>
-        <details class="fold">
-          <summary data-i18n="cell.votes">Vote by layer</summary>
-          <div id="cellVotes" class="votes"></div>
-        </details>
       </section>
 
       <details id="advanced" class="sec fold needs-result">

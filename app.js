@@ -912,17 +912,14 @@
     const can = { '-1,0': x > -1, '1,0': x < 1, '0,-1': y > -1, '0,1': y < 1 };
     document.querySelectorAll('[data-nudge]').forEach(b => { b.disabled = state.busy || !state.recon || !can[b.dataset.nudge]; });
     $('nudgeReset').disabled = state.busy || (!x && !y);
-    // Con la rejilla partida, media celda es un cuarto de la celda detectada.
-    const f = fineFactor(), part = (text) => (f > 1 ? text.replace(/½/g, '¼') : text);
-    const half = (v, neg, pos) => (v ? t(v < 0 ? neg : pos) : '');
-    $('nudgeOut').textContent = part(x || y ? [half(x, 'grid.nudge.left', 'grid.nudge.right'), half(y, 'grid.nudge.up', 'grid.nudge.down')].filter(Boolean).join(' · ') : t('grid.nudge.none'));
-    $('nudgeLabel').textContent = part(t('grid.nudge'));
-    // «Perfeccionar»: el tamaño que sale, y «Más precisión» solo si cada celda partida cabe.
-    $('refineSummary').textContent = state.recon ? `${state.recon.cols} × ${state.recon.rows}` : '';
+    // El punto del centro se corre hacia donde se movió la rejilla.
+    $('nudgeReset').style.setProperty('--nx', x);
+    $('nudgeReset').style.setProperty('--ny', y);
+    // El encabezado muestra el tamaño que sale; «Precisión» solo si cada celda partida cabe.
+    $('gridSummary').textContent = state.recon ? `${state.recon.cols} × ${state.recon.rows}` : '';
     const canFine = !!state.source && state.cols * 2 <= state.source.width && state.rows * 2 <= state.source.height;
-    $('fineToggle').checked = f > 1;
+    $('fineToggle').setAttribute('aria-pressed', String(fineFactor() > 1));
     $('fineToggle').disabled = state.busy || !state.recon || !canFine;
-    $('fineHint').textContent = f > 1 ? t('refine.fine.on', { cols: state.cols * 2, rows: state.rows * 2 }) : t('refine.fine.off');
   }
 
   const hslText = (hsl) => `H ${Math.round(hsl.h)} · S ${Math.round(hsl.s)} · L ${Math.round(hsl.l)}`;
@@ -1568,15 +1565,15 @@
       nudge(dx, dy);
     }));
     $('nudgeReset').addEventListener('click', () => nudge(-state.nudge.x, -state.nudge.y));
-    $('refineBtn').addEventListener('click', () => {
-      const open = $('refineBtn').getAttribute('aria-expanded') !== 'true';
-      $('refineBtn').setAttribute('aria-expanded', String(open));
-      $('refineBody').classList.toggle('open', open);
-      $('refineBody').inert = !open;
+    $('gridBtn').addEventListener('click', () => {
+      const open = $('gridBtn').getAttribute('aria-expanded') !== 'true';
+      $('gridBtn').setAttribute('aria-expanded', String(open));
+      $('gridBody').classList.toggle('open', open);
+      $('gridBody').inert = !open;
     });
-    $('fineToggle').addEventListener('change', (event) => {
+    $('fineToggle').addEventListener('click', () => {
       if (!state.source || state.busy) return;
-      state.fine = event.target.checked;
+      state.fine = !state.fine;
       state.nudge = { x: 0, y: 0 };
       processSource(false);
     });

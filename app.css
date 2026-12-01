@@ -235,35 +235,34 @@ body.is-empty .needs-image, body.no-result .needs-result { display: none; }
 .count { color: var(--muted); font-weight: 400; margin-left: 4px; }
 h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 
-.grid-row { display: flex; align-items: center; gap: 6px; }
-.grid-row input {
-  width: 72px; min-height: var(--tap); padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius);
-  background: var(--well); text-align: center;
-}
-.grid-row .btn:last-child { margin-left: auto; }
-/* «Perfeccionar»: desplegable que empuja lo de abajo. Se anima la fila de la rejilla de 0fr a 1fr. */
-.refine > .refine-head { margin: 0; }
-.refine-head button {
+/* Grid: desplegable que empuja lo de abajo (la fila pasa de 0fr a 1fr). Dentro, el joystick a la
+   izquierda y, a su altura, las medidas arriba y Detectar / Precisión abajo. */
+.grid > .grid-head { margin: 0; }
+.grid-head button {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0;
   border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left;
 }
-.refine-head small { color: var(--muted); font-weight: 400; }
-.refine-head .chev { margin-left: auto; width: 16px; height: 16px; color: var(--muted); transform: rotate(180deg); transition: transform .28s ease; }
-.refine-head button[aria-expanded="true"] .chev { transform: rotate(0deg); }
-.refine-head button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
-.refine-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .28s ease, opacity .2s ease; }
-.refine-body.open { grid-template-rows: 1fr; opacity: 1; }
-.refine-inner { min-height: 0; overflow: hidden; }
-.refine-inner > .grid-row { margin-top: 10px; }
-.fine { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; cursor: pointer; font-size: 13px; }
-.fine input { accent-color: var(--accent); width: 16px; height: 16px; margin: 1px 0 0; flex: none; }
-.fine > span { display: flex; flex-direction: column; gap: 2px; }
-.fine small { color: var(--muted); font-size: 12px; }
-.fine:has(input:disabled) { cursor: default; opacity: .5; }
+.grid-head small { color: var(--muted); font-weight: 400; }
+.grid-head .chev { margin-left: auto; width: 16px; height: 16px; color: var(--muted); transform: rotate(180deg); transition: transform .28s ease; }
+.grid-head button[aria-expanded="true"] .chev { transform: rotate(0deg); }
+.grid-head button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.grid-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .28s ease, opacity .2s ease; }
+.grid-body.open { grid-template-rows: 1fr; opacity: 1; }
+.grid-inner { display: flex; gap: 12px; min-height: 0; overflow: hidden; }
+.grid-inner > * { margin-top: 12px; }
+.grid-controls { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+.grid-row { display: flex; align-items: center; gap: 6px; }
+.grid-row input {
+  flex: 1; min-width: 0; min-height: var(--tap); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--well); text-align: center;
+}
+.grid-row .btn:not(.icon) { flex: 1; min-width: 0; padding: 0 6px; gap: 5px; }
+.grid-row .btn .i { width: 16px; height: 16px; flex: none; }
+.grid-row .btn .label { overflow: hidden; text-overflow: ellipsis; }
+#fineToggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 
-/* Joystick de media celda: cruz de 3 × 3 con el punto de volver en el centro. */
-.nudge { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
-.pad { display: grid; grid-template-columns: repeat(3, 28px); grid-template-rows: repeat(3, 28px); gap: 2px; flex: none; }
+/* Joystick de media celda: cruz de 3 × 3; el punto del centro vuelve y se corre hacia donde se movió. */
+.pad { display: grid; grid-template-columns: repeat(3, 26px); grid-template-rows: repeat(3, 26px); gap: 2px; flex: none; }
 .pad button {
   display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 6px;
   background: var(--well); color: var(--text); cursor: pointer;
@@ -276,13 +275,15 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 .pad .left { grid-area: 2 / 1; }
 .pad .left .i { transform: rotate(-90deg); }
 .pad .center { grid-area: 2 / 2; border-radius: 50%; }
-.pad .center i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pad .center i {
+  width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+  transform: translate(calc(var(--nx, 0) * 5px), calc(var(--ny, 0) * 5px)); transition: transform .2s ease;
+}
+.pad .center:not(:disabled) i { background: var(--accent); }
 .pad .right { grid-area: 2 / 3; }
 .pad .right .i { transform: rotate(90deg); }
 .pad .down { grid-area: 3 / 2; }
 .pad .down .i { transform: rotate(180deg); }
-.nudge-text { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted); }
-.nudge-text output { color: var(--text); }
 .note { margin: 8px 0 0; font-size: 12.5px; color: var(--warn); }
 .note.bad { color: var(--bad); }
 
