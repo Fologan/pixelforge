@@ -90,13 +90,13 @@
   <main class="work">
     <section class="stage" aria-label="Canvas" data-i18n-aria-label="stage">
       <div class="stage-bar needs-image">
+        <p id="status" class="status" role="status" aria-live="polite"></p>
         <div id="viewSeg" class="seg needs-result" role="radiogroup" aria-label="View" data-i18n-aria-label="view">
           <button type="button" role="radio" data-view="result" aria-checked="true" data-i18n="view.result">Result</button>
           <button type="button" role="radio" data-view="source" aria-checked="false" data-i18n="view.source">Original</button>
           <button type="button" role="radio" data-view="confidence" aria-checked="false" data-i18n="view.confidence">Confidence</button>
         </div>
         <button id="compareBtn" class="btn ghost needs-result" type="button" aria-pressed="false" title="Compare original and result" data-i18n-title="compare.title"><svg class="i"><use href="#i-compare" /></svg><span class="label" data-i18n="compare">Compare</span></button>
-        <p id="status" class="status" role="status" aria-live="polite"></p>
       </div>
 
       <div id="viewport" class="viewport">
@@ -120,6 +120,14 @@
         <div id="zoomCtl" class="zoom" hidden>
           <span class="zoom-track"><span class="wedge" aria-hidden="true"></span><input id="zoomRange" type="range" min="0" max="1000" step="1" value="0" aria-label="Zoom" data-i18n-aria-label="frame.zoom" /></span>
           <output id="zoomOut2" for="zoomRange">1×</output>
+        </div>
+        <div id="confLegend" class="conf-legend" role="group" aria-label="Confidence colors" data-i18n-aria-label="conf.legend" inert>
+          <small>100</small>
+          <button type="button" data-band="3" aria-label="75–100 %"></button>
+          <button type="button" data-band="2" aria-label="50–75 %"></button>
+          <button type="button" data-band="1" aria-label="25–50 %"></button>
+          <button type="button" data-band="0" aria-label="0–25 %"></button>
+          <small>0</small>
         </div>
         <div id="busy" class="busy" hidden><span class="spinner" aria-hidden="true"></span><span data-i18n="busy">Processing…</span></div>
       </div>

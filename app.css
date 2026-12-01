@@ -103,7 +103,7 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 @keyframes mascot-bob { 50% { transform: translateY(-3px); } }
 @keyframes bubble-pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes tip-out { to { transform: translateY(-6px); opacity: 0; } }
-.status { margin: 0 0 0 auto; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status { flex: 1 1 12em; margin: 0; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status b { color: var(--text); font-weight: 600; }
 .status .warn { color: var(--warn); }
 .status .bad { color: var(--bad); }
@@ -179,22 +179,40 @@ body.is-empty .needs-image, body.no-result .needs-result { display: none; }
 /* Zoom: un slider en cuña, con el ángulo recto abajo a la derecha. */
 .zoom {
   position: absolute; right: 12px; bottom: 12px; z-index: 3;
-  display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+  display: flex; align-items: center; gap: 6px; padding: 3px 8px;
   border-radius: var(--radius); background: rgba(15, 16, 18, .82);
 }
-.zoom-track { position: relative; width: 120px; height: 22px; }
+.zoom-track { position: relative; width: 110px; height: 12px; }
 .zoom-track .wedge {
   position: absolute; inset: 0; pointer-events: none;
   clip-path: polygon(0 100%, 100% 100%, 100% 0);
   background: linear-gradient(to right, var(--accent) var(--p, 0%), var(--hover) var(--p, 0%));
 }
 .zoom-track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
-.zoom-track input::-webkit-slider-runnable-track { height: 22px; background: transparent; }
-.zoom-track input::-moz-range-track { height: 22px; background: transparent; }
-.zoom-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 4px; height: 22px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
-.zoom-track input::-moz-range-thumb { width: 4px; height: 22px; border: 0; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+.zoom-track input::-webkit-slider-runnable-track { height: 12px; background: transparent; }
+.zoom-track input::-moz-range-track { height: 12px; background: transparent; }
+.zoom-track input::-webkit-slider-thumb { -webkit-appearance: none; width: 3px; height: 12px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+.zoom-track input::-moz-range-thumb { width: 3px; height: 12px; border: 0; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
 .zoom-track input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.zoom output { min-width: 3em; text-align: right; font-size: 12px; color: var(--text); }
+.zoom output { min-width: 3em; text-align: right; font-size: 11px; line-height: 1; color: var(--text); }
+
+/* Leyenda de la vista de confianza: una columna de colores que se despliega desde la izquierda. */
+.conf-legend {
+  position: absolute; left: 12px; top: 50%; z-index: 3;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 5px;
+  border-radius: var(--radius); background: rgba(15, 16, 18, .82);
+  transform: translate(calc(-100% - 12px), -50%); opacity: 0; visibility: hidden;
+  transition: transform .25s ease, opacity .25s ease, visibility 0s .25s;
+}
+.conf-legend.open { transform: translate(0, -50%); opacity: 1; visibility: visible; transition: transform .25s ease, opacity .25s ease; }
+.conf-legend small { font-size: 10px; line-height: 1; color: var(--muted); }
+.conf-legend button {
+  width: 14px; height: 30px; padding: 0; border: 0; border-radius: 3px; cursor: pointer;
+  background: var(--band);
+}
+.conf-legend button:hover { box-shadow: 0 0 0 1px var(--text); }
+.conf-legend button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .conf-legend, .conf-legend.open { transition: none; } }
 
 .splitter {
   position: absolute; top: 0; bottom: 0; left: 50%; width: 28px; margin-left: -14px;

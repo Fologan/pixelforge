@@ -1271,6 +1271,9 @@
     $('badge').hidden = !processing && !state.draft;
     $('badge').textContent = state.draft ? t('tool.frame') : t('badge.process', { step: t(STEPS[state.step][1]) });
     view.setAttribute('aria-label', t(state.view === 'source' ? 'view.source' : state.view === 'confidence' ? 'view.confidence' : 'view.result'));
+    const legend = state.view === 'confidence' && Boolean(state.recon);
+    $('confLegend').classList.toggle('open', legend);
+    $('confLegend').inert = !legend;
   }
 
   function refresh() {
@@ -1802,6 +1805,11 @@
       state.token = b.dataset.token;
       refreshPalette();
     });
+    // Cada franja de la leyenda de confianza: Chispa explica qué significa ese color.
+    $('confLegend').addEventListener('click', (event) => {
+      const b = event.target.closest('[data-band]');
+      if (b) showTip(t('conf.band' + b.dataset.band), Number(b.dataset.band) === 0 ? 'warn' : '');
+    });
     $('swatches').addEventListener('contextmenu', (event) => {
       const b = event.target.closest('[data-token], [data-off]');
       if (!b) return;
@@ -1979,6 +1987,12 @@
   loadColorModes();
   drawWordmark();
   drawMascot(0);
+  // Las franjas de la leyenda usan los mismos colores que la vista de confianza (cuartos de 0 a 100).
+  document.querySelectorAll('#confLegend [data-band]').forEach((b) => {
+    const css = (c) => { const { r, g, b: bl } = heat(c); return `rgb(${r},${g},${bl})`; };
+    const lo = Number(b.dataset.band) * 25;
+    b.style.setProperty('--band', `linear-gradient(${css(lo + 25)}, ${css(lo)})`);
+  });
   bind();
   refresh();
 
