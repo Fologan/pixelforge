@@ -210,3 +210,25 @@ test('colores raros: las mezclas de borde vuelven a colores de la paleta', () =>
   assert.ok(foreign(snapped.rgba) < foreign(raw.rgba), `${foreign(snapped.rgba)} >= ${foreign(raw.rgba)}`);
   assert.ok(matchingPixels(snapped.rgba, art, 4) >= matchingPixels(raw.rgba, art, 4));
 });
+
+test('una imagen lisa sin rejilla no sale estirada: con confianza baja las celdas quedan cuadradas', () => {
+  // Disco negro suavizado con dos brillos sobre blanco, como una captura de un dibujo vectorial.
+  const W = 320, H = 240, rgba = new Uint8ClampedArray(W * H * 4);
+  const cx = W * 0.49, cy = H * 0.52, r = Math.min(W, H) * 0.33;
+  const shine = (dx, dy, ox, oy) => Math.hypot((dx - r * ox) / (r * 0.06), (dy + r * oy) / (r * 0.15)) < 1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = 0;
+    for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) {
+      const dx = x + (sx + 0.5) / 4 - cx, dy = y + (sy + 0.5) / 4 - cy;
+      v += Math.hypot(dx, dy) < r && !shine(dx, dy, 0.35, 0.35) && !shine(dx, dy, 0.65, 0.3) ? 0 : 1;
+    }
+    const i = (y * W + x) * 4;
+    rgba[i] = rgba[i + 1] = rgba[i + 2] = Math.round(250 * v / 16) + 3;
+    rgba[i + 3] = 255;
+  }
+  const before = detectGrid(rgba, W, H, { squareBeta: 0 });
+  assert.ok(before.confidence < 0.5 && before.stepX / before.stepY > 1.2, 'el caso ya no reproduce el estiramiento');
+  const g = detectGrid(rgba, W, H);
+  assert.ok(g.squared);
+  assert.ok(Math.abs(Math.log(g.stepX / g.stepY)) < Math.log(1.1), `celdas de ${g.stepX} × ${g.stepY}`);
+});

@@ -882,8 +882,8 @@ const PixelForgeGrid = (() => {
   // Elección conjunta de los dos ejes: los pixeles suelen ser cuadrados, así que un par
   // de pasos parecidos suma un premio (gaussiano en log-paso) a las puntuaciones de cada
   // eje. Un eje con evidencia clara sigue mandando: solo desempata casos dudosos.
-  function jointPick(cx, cy) {
-    const beta = 2, width = 0.06;
+  function jointPick(cx, cy, beta = 2) {
+    const width = 0.06;
     let best = -Infinity, bi = 0, bj = 0;
     const J = cx.map(a => cy.map(b => { const d = Math.log(a.step / b.step) / width; return a.score + b.score + beta * Math.exp(-0.5 * d * d); }));
     for (let i = 0; i < cx.length; i++) for (let j = 0; j < cy.length; j++) if (J[i][j] > best) { best = J[i][j]; bi = i; bj = j; }
@@ -895,6 +895,9 @@ const PixelForgeGrid = (() => {
     cy.forEach((c, j) => { c.jointProb = py[j] / z; });
     return [cx[bi], cy[bj]];
   }
+
+  // Por debajo de esta confianza la app avisa «baja»; ahí se exige que las celdas sean cuadradas.
+  const LOW_CONFIDENCE = 0.5, SQUARE_BETA = 8;
 
   const round = (v, digits = 4) => Math.round(v * 10 ** digits) / 10 ** digits;
 
@@ -939,11 +942,25 @@ const PixelForgeGrid = (() => {
     const ax = analyzeAxis(sourcesFor(channels, quantized), width, height, sat, 'x', notched);
     const ay = analyzeAxis(sourcesFor(yChannels, transpose(quantized, width, height)), height, width, sat, 'y', notched);
     const [pickX, pickY] = options.joint === false ? [ax.candidates[0], ay.candidates[0]] : jointPick(ax.candidates, ay.candidates);
-    const axes = { x: finishAxis(ax, pickX, options), y: finishAxis(ay, pickY, options) };
+    let axes = { x: finishAxis(ax, pickX, options), y: finishAxis(ay, pickY, options) };
+    const confidence = round(Math.min(axisConfidence(axes.x), axisConfidence(axes.y)), 3);
+    // Con confianza baja y celdas muy distintas entre ejes (lo normal en una imagen sin
+    // rejilla, como una captura de un dibujo liso), se repite la elección con un premio
+    // fuerte a las celdas cuadradas: si no, el resultado sale estirado.
+    // Solo se acepta si las celdas nuevas quedan cuadradas de verdad.
+    const skew = a => Math.abs(Math.log(a.x.step / a.y.step)), SKEW = Math.log(1.1);
+    let squared = false;
+    if (options.joint !== false && options.squareBeta !== 0 && confidence < LOW_CONFIDENCE && skew(axes) > SKEW) {
+      const [sx, sy] = jointPick(ax.candidates, ay.candidates, options.squareBeta ?? SQUARE_BETA);
+      if (sx !== pickX || sy !== pickY) {
+        const next = { x: finishAxis(ax, sx, options), y: finishAxis(ay, sy, options) };
+        if (skew(next) < SKEW) { axes = next; squared = true; }
+      }
+    }
     return {
       cols: axes.x.count, rows: axes.y.count, stepX: axes.x.step, stepY: axes.y.step,
       cutsX: axes.x.cuts, cutsY: axes.y.cuts,
-      confidence: round(Math.min(axisConfidence(axes.x), axisConfidence(axes.y)), 3),
+      confidence, squared,
       evidence: { x: axisEvidence(axes.x), y: axisEvidence(axes.y), jpegBlockiness: { x: round(jx, 3), y: round(jy, 3), notched } },
       ...(options.debug ? { _candidates: { x: axes.x.candidates, y: axes.y.candidates }, _counting: { x: { ...axes.x.counting, pickStep: axes.x.pick.step }, y: { ...axes.y.counting, pickStep: axes.y.pick.step } } } : {})
     };

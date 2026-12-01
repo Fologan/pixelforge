@@ -885,8 +885,8 @@
     const how = state.auto && state.detection
       ? `<span class="${state.detection.confidence < 0.5 ? 'warn' : ''}">${confidenceWord(state.detection.confidence)}</span>`
       : escapeHtml(t('status.manual'));
-    const used = tokenUsage().size;
-    showStatus(`<b>${cols} × ${rows}</b> · ${how} · ${escapeHtml(t(used === 1 ? 'status.colors.one' : 'status.colors.other', { n: used }))}`);
+    const used = tokenUsage().size, size = sizeText();
+    showStatus(`<b>${cols} × ${rows}</b> · ${how} · ${escapeHtml(t(used === 1 ? 'status.colors.one' : 'status.colors.other', { n: used }))}${size ? ' · ' + escapeHtml(size) : ''}`);
     $('status').title = state.detection
       ? t('status.detected', { cols: state.detection.cols, rows: state.detection.rows, stepX: state.detection.stepX.toFixed(2), stepY: state.detection.stepY.toFixed(2), confidence: state.detection.confidence.toFixed(2) })
       : '';
