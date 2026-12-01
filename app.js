@@ -770,38 +770,62 @@
     }
   }
 
-  // Celda seleccionada: al elegirla, un contorno que se desvanece; después, cada 6 s, un reflejo
-  // tornasol (como una carta holográfica) cruza la celda en diagonal. No oscurece nada alrededor.
-  // Con movimiento reducido no hay reflejo y el contorno se queda.
-  const SEL = { outline: 900, delay: 700, every: 6000, sweep: 700 };
+  // Celda seleccionada: al elegirla aparece un contorno tornasol que se borra en el sentido de las
+  // manecillas del reloj. Después, cada 3 s se alternan dos efectos: un reflejo tornasol que cruza el
+  // área en diagonal (como una carta holográfica) y un trazo tornasol que recorre el contorno. Cada
+  // uno se repite cada 6 s. No oscurece nada alrededor. Con movimiento reducido el contorno se queda fijo.
+  const SEL = { hold: 350, erase: 600, start: 2000, every: 3000, sweep: 700, lap: 900 };
   const HOLO = ['#ff7ad9', '#c58bff', '#6ef3ff', '#9dffcf', '#fff3a0', '#ff7ad9'];
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let selStart = 0, selFrame = 0, selTimer = 0;
   const ease = (k) => 1 - (1 - k) ** 3;
+  const easeInOut = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
 
-  // Fase de la animación: opacidad del contorno (0 a 1) y avance del reflejo (null si no pasa).
+  // Fase de la animación: el tramo visible del contorno [desde, hasta] como fracción del perímetro
+  // (null si no se ve) y el avance del reflejo sobre el área (null si no pasa).
   function selectionPhase(now) {
-    if (reduceMotion.matches) return { outline: 1, sweep: null };
+    if (reduceMotion.matches) return { trace: [0, 1], sweep: null };
     const t = now - selStart;
-    const outline = t < SEL.outline * 0.35 ? 1 : Math.max(0, 1 - ease((t - SEL.outline * 0.35) / (SEL.outline * 0.65)));
-    const s = t - SEL.outline - SEL.delay;
-    const k = s >= 0 ? s % SEL.every : -1;
-    return { outline, sweep: k >= 0 && k < SEL.sweep ? k / SEL.sweep : null };
+    if (t < SEL.hold + SEL.erase) {
+      return { trace: [t < SEL.hold ? 0 : ease((t - SEL.hold) / SEL.erase), 1], sweep: null };
+    }
+    const s = t - SEL.start;
+    if (s < 0) return { trace: null, sweep: null };
+    const k = s % SEL.every;
+    if (Math.floor(s / SEL.every) % 2 === 0) return { trace: null, sweep: k < SEL.sweep ? k / SEL.sweep : null };
+    if (k >= SEL.lap) return { trace: null, sweep: null };
+    // El trazo crece desde la esquina de arriba a la izquierda y se borra detrás de sí, siempre en sentido horario.
+    const q = easeInOut(k / SEL.lap) * 1.5;
+    return { trace: [Math.max(0, q - 0.5), Math.min(1, q)], sweep: null };
   }
 
-  // Solo se repinta mientras algo se mueve; entre reflejos, un temporizador espera al siguiente.
+  // Solo se repinta mientras algo se mueve; entre efectos, un temporizador espera al siguiente.
   function animateSelection() {
     cancelAnimationFrame(selFrame);
     clearTimeout(selTimer);
     if (!state.selected || reduceMotion.matches) return;
     const now = performance.now(), ph = selectionPhase(now);
-    if (ph.outline > 0 || ph.sweep !== null) {
+    if (ph.trace || ph.sweep !== null) {
       selFrame = requestAnimationFrame(() => { render(); animateSelection(); });
       return;
     }
-    const s = now - selStart - SEL.outline - SEL.delay;
+    const s = now - selStart - SEL.start;
     const wait = s < 0 ? -s : SEL.every - (s % SEL.every);
     selTimer = setTimeout(() => { render(); animateSelection(); }, wait);
+  }
+
+  // Traza el tramo [a, b] del perímetro de un rectángulo, empezando en la esquina de arriba a la
+  // izquierda y en sentido horario.
+  function perimeterPath(x, y, w, h, a, b) {
+    const P = 2 * (w + h);
+    const pt = (d) => (d <= w ? [x + d, y] : d <= w + h ? [x + w, y + d - w]
+      : d <= 2 * w + h ? [x + w - (d - w - h), y + h] : [x, y + h - (d - 2 * w - h)]);
+    const corners = [w, w + h, 2 * w + h];
+    ctx.beginPath();
+    ctx.moveTo(...pt(a * P));
+    for (const c of corners) if (c > a * P && c < b * P) ctx.lineTo(...pt(c));
+    ctx.lineTo(...pt(b * P));
+    if (a === 0 && b === 1) ctx.closePath();
   }
 
   function drawSelection(W, H, cols, rows) {
@@ -809,16 +833,17 @@
     const [row, col] = state.selected.split(',').map(Number);
     const [x, y, w, h] = cellRect(row, col, W, H, cols, rows);
     const ph = selectionPhase(performance.now());
+    if (!ph.trace && ph.sweep === null) return;
+    // Con celdas diminutas el efecto se pinta en un mínimo de 8 px para que se alcance a ver.
+    const min = 8 * (window.devicePixelRatio || 1);
+    const rw = Math.max(w, min), rh = Math.max(h, min), rx = x - (rw - w) / 2, ry = y - (rh - h) / 2;
     ctx.save();
     if (ph.sweep !== null) {
-      // Con celdas diminutas el reflejo se pinta en un mínimo de 8 px para que se alcance a ver.
-      const min = 8 * (window.devicePixelRatio || 1);
-      const rw = Math.max(w, min), rh = Math.max(h, min), rx = x - (rw - w) / 2, ry = y - (rh - h) / 2;
       ctx.beginPath();
       ctx.rect(rx, ry, rw, rh);
       ctx.clip();
       // Una franja diagonal que entra por la esquina de arriba a la izquierda y sale por la de abajo.
-      const k = ph.sweep < 0.5 ? 4 * ph.sweep ** 3 : 1 - (2 - 2 * ph.sweep) ** 3 / 2;
+      const k = easeInOut(ph.sweep);
       const d = rw + rh, c = -0.6 * d + k * 1.7 * d;
       const g = ctx.createLinearGradient(rx + c - d * 0.55, ry + c - d * 0.55, rx + c + d * 0.55, ry + c + d * 0.55);
       HOLO.forEach((color, i) => g.addColorStop(0.15 + i * 0.14, color));
@@ -837,18 +862,26 @@
       ctx.globalAlpha = fade;
       ctx.fillStyle = s;
       ctx.fillRect(rx, ry, rw, rh);
-      ctx.restore();
-      ctx.save();
     }
-    if (ph.outline > 0) {
-      const lw = Math.max(2, Math.round(W / cols / 10));
-      ctx.globalAlpha = ph.outline;
+    if (ph.trace) {
+      // Contorno fino en tornasol (los colores giran alrededor de la celda) con una sombra suave
+      // debajo para que se lea sobre pixeles claros.
+      const [a, b] = ph.trace;
+      const lw = Math.max(2, Math.round(W / cols / 12));
+      const ox = rx - lw / 2, oy = ry - lw / 2, ow = rw + lw, oh = rh + lw;
+      // Al empezar y terminar el tramo mide casi nada: sin esto quedaría un puntito suelto.
+      ctx.globalAlpha = Math.min(1, ((b - a) * 2 * (ow + oh)) / (lw * 3));
+      const g = ctx.createConicGradient(-0.75 * Math.PI, ox + ow / 2, oy + oh / 2);
+      HOLO.forEach((color, i) => g.addColorStop(i / (HOLO.length - 1), color));
+      ctx.lineJoin = 'round';
+      ctx.lineCap = a === 0 && b === 1 ? 'butt' : 'round';
+      perimeterPath(ox, oy, ow, oh, a, b);
       ctx.lineWidth = lw + 2;
-      ctx.strokeStyle = 'rgba(15, 16, 18, .9)';
-      ctx.strokeRect(x - lw / 2, y - lw / 2, w + lw, h + lw);
+      ctx.strokeStyle = 'rgba(15, 16, 18, .35)';
+      ctx.stroke();
       ctx.lineWidth = lw;
-      ctx.strokeStyle = '#7aa2ff';
-      ctx.strokeRect(x - lw / 2, y - lw / 2, w + lw, h + lw);
+      ctx.strokeStyle = g;
+      ctx.stroke();
     }
     ctx.restore();
   }
