@@ -8,6 +8,7 @@
 
   const STRINGS = {
     es: {
+      'home': 'Empezar de nuevo: descarta la imagen y los retoques',
       'open': 'Abrir',
       'open.title': 'Abrir una imagen. También puedes arrastrarla o pegarla.',
       'about': 'Acerca de',
@@ -184,6 +185,7 @@
       'file.palette': 'paleta'
     },
     en: {
+      'home': 'Start over: discards the current image and edits',
       'open': 'Open',
       'open.title': 'Open an image. You can also drag or paste one.',
       'about': 'About',
@@ -360,6 +362,7 @@
       'file.palette': 'palette'
     },
     pt: {
+      'home': 'Começar de novo: descarta a imagem e os retoques',
       'open': 'Abrir',
       'open.title': 'Abrir uma imagem. Você também pode arrastá-la ou colá-la.',
       'about': 'Sobre',
@@ -536,6 +539,7 @@
       'file.palette': 'paleta'
     },
     ja: {
+      'home': '最初からやり直す：今の画像と修正を破棄します',
       'open': '開く',
       'open.title': '画像を開きます。ドラッグや貼り付けでも読み込めます。',
       'about': '情報',
@@ -712,6 +716,7 @@
       'file.palette': 'パレット'
     },
     zh: {
+      'home': '重新开始：放弃当前图片和修改',
       'open': '打开',
       'open.title': '打开图片。也可以拖入或粘贴。',
       'about': '关于',
