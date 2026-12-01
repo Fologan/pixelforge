@@ -76,6 +76,7 @@
       <ul class="help">
         <li data-i18n-html="help.open"><b>Open:</b> you can also drag or paste.</li>
         <li data-i18n-html="help.compare"><b>Compare:</b> drag the divider.</li>
+        <li data-i18n-html="help.zoom"><b>Zoom:</b> the slider in the corner or the mouse wheel; drag to move around.</li>
         <li data-i18n-html="help.frame"><b>Frame:</b> drag, scroll wheel or pinch; applied on exit.</li>
         <li data-i18n-html="help.paint"><b>Paint</b> uses the color chosen in Colors.</li>
         <li data-i18n-html="help.protect"><b>Protect</b> locks the color of a cell.</li>
@@ -113,6 +114,10 @@
           <span id="sideLeft" class="side left" hidden>Original</span>
           <span id="sideRight" class="side right" hidden>Result</span>
           <span id="badge" class="badge" hidden></span>
+        </div>
+        <div id="zoomCtl" class="zoom" hidden>
+          <span class="zoom-track"><span class="wedge" aria-hidden="true"></span><input id="zoomRange" type="range" min="0" max="1000" step="1" value="0" aria-label="Zoom" data-i18n-aria-label="frame.zoom" /></span>
+          <output id="zoomOut2" for="zoomRange">1×</output>
         </div>
         <div id="busy" class="busy" hidden><span class="spinner" aria-hidden="true"></span><span data-i18n="busy">Processing…</span></div>
       </div>

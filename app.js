@@ -338,6 +338,7 @@
     state.draft = null;
     state.recon = null;
     state.resultBytes = null;
+    resetZoom();
     state.grid = [];
     state.detection = null;
     state.overrides.clear();
@@ -505,7 +506,62 @@
     const w = Math.round(cssW * dpr);
     const h = Math.round(cssH * dpr);
     if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
+    if (zoom.level > zoomMax()) zoom.level = zoomMax();
+    syncZoom();
     render();
+  }
+
+  // ---- Zoom de la vista ----
+  // El lienzo conserva su tamaño y muestra una parte de la imagen ampliada: el comparador y sus
+  // etiquetas siguen en su sitio. Con zoom, cada celda mide un número entero de pixeles de
+  // pantalla y se dibuja sin suavizado, para que todas salgan iguales (pixel perfect).
+  const zoom = { level: 1, cx: 0.5, cy: 0.5 };
+  const ZOOM_STEPS = 1000;
+  const zooming = () => zoom.level > 1 && !state.draft;
+  function zoomMax() {
+    const { cols } = artSize();
+    const cell = $('frame').clientWidth / cols;
+    return Math.max(4, 48 / Math.max(cell, 0.01));
+  }
+  // Tamaño de la imagen entera en pixeles del lienzo y la esquina que se ve.
+  function viewBox() {
+    const W = view.width, H = view.height;
+    if (!zooming()) return { VW: W, VH: H, ox: 0, oy: 0 };
+    const { cols, rows } = artSize();
+    const k = Math.max(Math.ceil(W / cols), Math.round(zoom.level * W / cols));
+    const VW = cols * k, VH = rows * k;
+    const ox = Math.round(Core.clamp(zoom.cx * VW - W / 2, 0, Math.max(0, VW - W)));
+    const oy = Math.round(Core.clamp(zoom.cy * VH - H / 2, 0, Math.max(0, VH - H)));
+    return { VW, VH, ox, oy };
+  }
+  function setZoom(level, anchor) {
+    const before = viewBox();
+    // El punto bajo el ancla (en pixeles del lienzo) se queda donde está.
+    const ax = anchor ? anchor.x : view.width / 2, ay = anchor ? anchor.y : view.height / 2;
+    const u = (ax + before.ox) / before.VW, v = (ay + before.oy) / before.VH;
+    zoom.level = Core.clamp(level, 1, zoomMax());
+    const after = viewBox();
+    zoom.cx = after.VW ? (u * after.VW - ax + view.width / 2) / after.VW : 0.5;
+    zoom.cy = after.VH ? (v * after.VH - ay + view.height / 2) / after.VH : 0.5;
+    syncZoom();
+    render();
+  }
+  function resetZoom() {
+    zoom.level = 1;
+    zoom.cx = zoom.cy = 0.5;
+    syncZoom();
+  }
+  function syncZoom() {
+    const ctl = $('zoomCtl');
+    ctl.hidden = !state.source || Boolean(state.draft);
+    if (ctl.hidden) return;
+    const max = zoomMax();
+    const v = zoom.level <= 1 ? 0 : Math.round(Math.log(zoom.level) / Math.log(max) * ZOOM_STEPS);
+    $('zoomRange').value = String(v);
+    ctl.style.setProperty('--p', (v / ZOOM_STEPS * 100) + '%');
+    const { VW } = viewBox();
+    $('zoomOut2').textContent = (Math.round(VW / view.width * 10) / 10).toLocaleString(locale()) + '×';
+    view.classList.toggle('zoomed', zooming());
   }
 
   function paintLayer() {
@@ -556,6 +612,7 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const { cols, rows } = artSize();
+    const { VW, VH, ox, oy } = viewBox();
 
     if (state.draft) {
       const { width, height } = state.original;
@@ -570,28 +627,33 @@
       return;
     }
 
+    ctx.setTransform(1, 0, 0, 1, -ox, -oy);
     const showResult = state.recon && (state.view !== 'source' || state.compare);
     if (showResult) {
       paintLayer();
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(layerCanvas, 0, 0, W, H);
-      drawMarks(W, H, cols, rows);
+      ctx.drawImage(layerCanvas, 0, 0, VW, VH);
+      drawMarks(VW, VH, cols, rows);
     } else {
-      drawSource(W, H);
-      if (state.recon) drawGridLines(W, H, cols, rows, true);
+      drawSource(VW, VH);
+      if (state.recon) drawGridLines(VW, VH, cols, rows, true);
     }
 
     if (state.compare && state.recon) {
+      // El divisor está en la pantalla: a su izquierda, el original de la misma zona.
       const x = Math.round(state.split * W);
       ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.beginPath();
       ctx.rect(0, 0, x, H);
       ctx.clip();
       ctx.clearRect(0, 0, x, H);
-      drawSource(W, H);
+      ctx.setTransform(1, 0, 0, 1, -ox, -oy);
+      drawSource(VW, VH);
       ctx.restore();
     }
-    drawSelection(W, H, cols, rows);
+    drawSelection(VW, VH, cols, rows);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   // Líneas del grid sobre el original: los cortes reales si la rejilla está deformada.
@@ -666,8 +728,11 @@
   function cellFromEvent(event) {
     const rect = view.getBoundingClientRect();
     const { cols, rows } = state.recon;
-    const col = Core.clamp(Math.floor((event.clientX - rect.left) / rect.width * cols), 0, cols - 1);
-    const row = Core.clamp(Math.floor((event.clientY - rect.top) / rect.height * rows), 0, rows - 1);
+    const { VW, VH, ox, oy } = viewBox();
+    const x = (event.clientX - rect.left) / rect.width * view.width + ox;
+    const y = (event.clientY - rect.top) / rect.height * view.height + oy;
+    const col = Core.clamp(Math.floor(x / VW * cols), 0, cols - 1);
+    const row = Core.clamp(Math.floor(y / VH * rows), 0, rows - 1);
     return { row, col };
   }
 
@@ -1220,7 +1285,7 @@
     if (tool === state.tool) return;
     const leaving = state.tool === 'frame';
     state.tool = tool;
-    if (tool === 'frame') enterFrame();
+    if (tool === 'frame') { resetZoom(); enterFrame(); }
     if (leaving) leaveFrame();
     if (tool === 'paint' && !state.token) state.token = mostUsedToken();
     refresh();
@@ -1302,6 +1367,49 @@
       if (event.key === 'Escape' && state.tool === 'frame' && !document.querySelector(':popover-open')) setTool('inspect');
     });
 
+    let pan = null;
+    let panned = false;
+    const canvasPoint = (event) => {
+      const rect = view.getBoundingClientRect();
+      return { x: (event.clientX - rect.left) / rect.width * view.width, y: (event.clientY - rect.top) / rect.height * view.height, scale: view.width / rect.width };
+    };
+    view.addEventListener('pointerdown', (event) => {
+      if (state.tool !== 'frame' && zooming() && (event.button === 1 || (event.button === 0 && state.tool === 'inspect'))) {
+        pan = { x: event.clientX, y: event.clientY, cx: zoom.cx, cy: zoom.cy, moved: event.button === 1, id: event.pointerId };
+        panned = false;
+        if (event.button === 1) { event.preventDefault(); view.setPointerCapture(event.pointerId); view.classList.add('panning'); }
+        return;
+      }
+    }, true);
+    view.addEventListener('pointermove', (event) => {
+      if (!pan || event.pointerId !== pan.id) return;
+      const dx = event.clientX - pan.x, dy = event.clientY - pan.y;
+      if (!pan.moved && Math.hypot(dx, dy) < 4) return;
+      if (!pan.moved) { pan.moved = true; view.setPointerCapture(event.pointerId); view.classList.add('panning'); }
+      const { VW, VH } = viewBox(), s = view.width / view.getBoundingClientRect().width;
+      zoom.cx = pan.cx - dx * s / VW;
+      zoom.cy = pan.cy - dy * s / VH;
+      // Que el centro no se salga de lo que se puede mostrar.
+      zoom.cx = Core.clamp(zoom.cx, view.width / 2 / VW, 1 - view.width / 2 / VW);
+      zoom.cy = Core.clamp(zoom.cy, view.height / 2 / VH, 1 - view.height / 2 / VH);
+      render();
+    });
+    const endPan = (event) => {
+      if (!pan || event.pointerId !== pan.id) return;
+      panned = pan.moved;
+      pan = null;
+      view.classList.remove('panning');
+    };
+    view.addEventListener('pointerup', endPan);
+    view.addEventListener('pointercancel', endPan);
+    view.addEventListener('wheel', (event) => {
+      if (state.tool === 'frame' || state.draft || !state.source) return;
+      event.preventDefault();
+      setZoom(zoom.level * Math.exp(-event.deltaY * 0.0015), canvasPoint(event));
+    }, { passive: false });
+    const zoomRange = $('zoomRange');
+    zoomRange.addEventListener('input', () => setZoom(Math.pow(zoomMax(), Number(zoomRange.value) / ZOOM_STEPS)));
+
     view.addEventListener('pointerdown', (event) => {
       if (state.tool === 'frame') return frameDown(event);
       if (!state.recon || !BRUSH_TOOLS.has(state.tool) || event.button > 0) return;
@@ -1321,6 +1429,7 @@
     view.addEventListener('pointerup', endPointer);
     view.addEventListener('pointercancel', endPointer);
     view.addEventListener('click', (event) => {
+      if (panned) { panned = false; return; }
       if (state.tool === 'inspect' && state.recon) selectCell(event);
     });
 
