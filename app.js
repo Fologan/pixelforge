@@ -60,6 +60,9 @@
     detection: null,
     // Empujón de la rejilla en medias celdas (-1, 0 o 1 por eje); se vuelve a 0 al detectar.
     nudge: { x: 0, y: 0 },
+    // «Más precisión»: cada celda detectada se parte en 4 (el doble de columnas y filas).
+    // state.cols y state.rows siguen siendo los de la rejilla detectada o escrita a mano.
+    fine: false,
     detectError: null,
     reconError: null,
     // Peso del archivo que se abrió y del PNG nativo del resultado, para el antes y después.
@@ -153,11 +156,13 @@
       state.nudge = { x: 0, y: 0 };
       request.fallback = fallbackGrid();
     } else {
-      const d = state.detection;
+      const d = state.detection, f = fineFactor();
+      const fineX = f > 1 ? halvedCuts(state.cols, image.width, d && d.cutsX) : d && d.cutsX;
+      const fineY = f > 1 ? halvedCuts(state.rows, image.height, d && d.cutsY) : d && d.cutsY;
       Object.assign(request, {
-        cols: state.cols, rows: state.rows,
-        cutsX: nudgedCuts(state.cols, image.width, d && d.cutsX, state.nudge.x),
-        cutsY: nudgedCuts(state.rows, image.height, d && d.cutsY, state.nudge.y)
+        cols: state.cols * f, rows: state.rows * f,
+        cutsX: nudgedCuts(state.cols * f, image.width, fineX, state.nudge.x),
+        cutsY: nudgedCuts(state.rows * f, image.height, fineY, state.nudge.y)
       });
     }
     const id = ++runId;
@@ -170,6 +175,12 @@
       state.detection = result.detection || null;
       state.detectError = result.detectError || null;
       state.auto = !result.detectError;
+      // Con «Más precisión» puesta, la rejilla nueva se vuelve a partir antes de mostrarse.
+      if (state.fine && result.recon) {
+        Object.assign(state, { cols: result.recon.cols, rows: result.recon.rows });
+        if (fineFactor() > 1) return processSource(false);
+        state.fine = false;
+      }
     }
     state.reconError = result.reconError || null;
     if (!result.recon) {
@@ -185,8 +196,9 @@
       state.locked.clear();
       state.selected = null;
     }
-    state.cols = r.cols;
-    state.rows = r.rows;
+    const f = detect ? 1 : fineFactor();
+    state.cols = Math.round(r.cols / f);
+    state.rows = Math.round(r.rows / f);
     state.recon = { ...r, raw: Core.cellColors(r.rgba) };
     regeneratePalette();
     revote();
@@ -206,6 +218,23 @@
     return out;
   }
 
+  // 2 con «Más precisión» si cabe (cada celda partida debe tener al menos un pixel), si no 1.
+  function fineFactor() {
+    const src = state.source;
+    return state.fine && src && state.cols * 2 <= src.width && state.rows * 2 <= src.height ? 2 : 1;
+  }
+
+  // Cortes de la rejilla partidos a la mitad: un corte nuevo en medio de cada celda.
+  function halvedCuts(n, limit, cuts) {
+    const base = cuts && cuts.length === n + 1 ? cuts : Array.from({ length: n + 1 }, (_, k) => Math.round(k * limit / n));
+    const out = [];
+    for (let k = 0; k < n; k++) out.push(base[k], Math.round((base[k] + base[k + 1]) / 2));
+    out.push(base[n]);
+    for (let k = 1; k < out.length; k++) out[k] = Math.max(out[k], out[k - 1] + 1);
+    for (let k = out.length - 2; k >= 1; k--) out[k] = Math.min(out[k], out[k + 1] - 1);
+    return out;
+  }
+
   function nudge(dx, dy) {
     if (!state.source || state.busy) return;
     const x = Math.max(-1, Math.min(1, state.nudge.x + dx)), y = Math.max(-1, Math.min(1, state.nudge.y + dy));
@@ -215,7 +244,7 @@
   }
 
   function fallbackGrid() {
-    if (state.recon) return { cols: state.recon.cols, rows: state.recon.rows };
+    if (state.recon) return { cols: state.cols, rows: state.rows };
     const { width, height } = state.source;
     const cols = Math.min(width, width >= height ? 32 : Math.max(1, Math.round(32 * width / height)));
     return { cols, rows: Math.min(height, Math.max(1, Math.round(cols * height / width))) };
@@ -365,6 +394,7 @@
     copyToCanvas(originalCanvas, state.original);
     state.transform = identity();
     state.draft = null;
+    state.fine = false;
     state.recon = null;
     state.resultBytes = null;
     resetZoom();
@@ -863,8 +893,7 @@
   }
 
   function refreshGrid() {
-    const cols = state.recon ? state.recon.cols : state.cols;
-    const rows = state.recon ? state.recon.rows : state.rows;
+    const cols = state.cols, rows = state.rows;
     if (document.activeElement !== $('colsInput')) $('colsInput').value = cols || '';
     if (document.activeElement !== $('rowsInput')) $('rowsInput').value = rows || '';
     const note = $('gridNote');
@@ -883,8 +912,17 @@
     const can = { '-1,0': x > -1, '1,0': x < 1, '0,-1': y > -1, '0,1': y < 1 };
     document.querySelectorAll('[data-nudge]').forEach(b => { b.disabled = state.busy || !state.recon || !can[b.dataset.nudge]; });
     $('nudgeReset').disabled = state.busy || (!x && !y);
+    // Con la rejilla partida, media celda es un cuarto de la celda detectada.
+    const f = fineFactor(), part = (text) => (f > 1 ? text.replace(/½/g, '¼') : text);
     const half = (v, neg, pos) => (v ? t(v < 0 ? neg : pos) : '');
-    $('nudgeOut').textContent = x || y ? [half(x, 'grid.nudge.left', 'grid.nudge.right'), half(y, 'grid.nudge.up', 'grid.nudge.down')].filter(Boolean).join(' · ') : t('grid.nudge.none');
+    $('nudgeOut').textContent = part(x || y ? [half(x, 'grid.nudge.left', 'grid.nudge.right'), half(y, 'grid.nudge.up', 'grid.nudge.down')].filter(Boolean).join(' · ') : t('grid.nudge.none'));
+    $('nudgeLabel').textContent = part(t('grid.nudge'));
+    // «Perfeccionar»: el tamaño que sale, y «Más precisión» solo si cada celda partida cabe.
+    $('refineSummary').textContent = state.recon ? `${state.recon.cols} × ${state.recon.rows}` : '';
+    const canFine = !!state.source && state.cols * 2 <= state.source.width && state.rows * 2 <= state.source.height;
+    $('fineToggle').checked = f > 1;
+    $('fineToggle').disabled = state.busy || !state.recon || !canFine;
+    $('fineHint').textContent = f > 1 ? t('refine.fine.on', { cols: state.cols * 2, rows: state.rows * 2 }) : t('refine.fine.off');
   }
 
   const hslText = (hsl) => `H ${Math.round(hsl.h)} · S ${Math.round(hsl.s)} · L ${Math.round(hsl.l)}`;
@@ -1530,6 +1568,18 @@
       nudge(dx, dy);
     }));
     $('nudgeReset').addEventListener('click', () => nudge(-state.nudge.x, -state.nudge.y));
+    $('refineBtn').addEventListener('click', () => {
+      const open = $('refineBtn').getAttribute('aria-expanded') !== 'true';
+      $('refineBtn').setAttribute('aria-expanded', String(open));
+      $('refineBody').classList.toggle('open', open);
+      $('refineBody').inert = !open;
+    });
+    $('fineToggle').addEventListener('change', (event) => {
+      if (!state.source || state.busy) return;
+      state.fine = event.target.checked;
+      state.nudge = { x: 0, y: 0 };
+      processSource(false);
+    });
 
     $('swatches').addEventListener('click', (event) => {
       const b = event.target.closest('[data-token]');

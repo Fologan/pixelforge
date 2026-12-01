@@ -241,6 +241,26 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
   background: var(--well); text-align: center;
 }
 .grid-row .btn:last-child { margin-left: auto; }
+/* «Perfeccionar»: desplegable que empuja lo de abajo. Se anima la fila de la rejilla de 0fr a 1fr. */
+.refine > .refine-head { margin: 0; }
+.refine-head button {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0;
+  border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left;
+}
+.refine-head small { color: var(--muted); font-weight: 400; }
+.refine-head .chev { margin-left: auto; width: 16px; height: 16px; color: var(--muted); transform: rotate(180deg); transition: transform .28s ease; }
+.refine-head button[aria-expanded="true"] .chev { transform: rotate(0deg); }
+.refine-head button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.refine-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .28s ease, opacity .2s ease; }
+.refine-body.open { grid-template-rows: 1fr; opacity: 1; }
+.refine-inner { min-height: 0; overflow: hidden; }
+.refine-inner > .grid-row { margin-top: 10px; }
+.fine { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; cursor: pointer; font-size: 13px; }
+.fine input { accent-color: var(--accent); width: 16px; height: 16px; margin: 1px 0 0; flex: none; }
+.fine > span { display: flex; flex-direction: column; gap: 2px; }
+.fine small { color: var(--muted); font-size: 12px; }
+.fine:has(input:disabled) { cursor: default; opacity: .5; }
+
 /* Joystick de media celda: cruz de 3 × 3 con el punto de volver en el centro. */
 .nudge { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 .pad { display: grid; grid-template-columns: repeat(3, 28px); grid-template-rows: repeat(3, 28px); gap: 2px; flex: none; }

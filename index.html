@@ -154,25 +154,39 @@
     </section>
 
     <aside class="panel needs-image" aria-label="Settings" data-i18n-aria-label="panel">
-      <section class="sec" aria-labelledby="gridTitle">
-        <h2 id="gridTitle" data-i18n="grid.title">Grid</h2>
-        <div class="grid-row">
-          <input id="colsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Columns" title="Columns" data-i18n-title="grid.cols" data-i18n-aria-label="grid.cols" />
-          <button id="ratioLock" class="btn icon ghost" type="button" aria-pressed="true" aria-label="Keep ratio" title="Keep ratio" data-i18n-title="grid.lock" data-i18n-aria-label="grid.lock"><svg class="i"><use href="#i-link" /></svg></button>
-          <input id="rowsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Rows" title="Rows" data-i18n-title="grid.rows" data-i18n-aria-label="grid.rows" />
-          <button id="detectBtn" class="btn" type="button" title="Detect the grid again" data-i18n-title="grid.detect.title"><svg class="i"><use href="#i-detect" /></svg><span class="label" data-i18n="grid.detect">Detect</span></button>
-        </div>
-        <div class="nudge" title="If the cells fall on the edges, move the grid half a cell" data-i18n-title="grid.nudge.title">
-          <div class="pad" role="group" aria-label="Move the grid half a cell" data-i18n-aria-label="grid.nudge.aria">
-            <button type="button" class="up" data-nudge="0,-1" aria-label="Half a cell up" data-i18n-aria-label="grid.nudge.upAria"><svg class="i"><use href="#i-chev" /></svg></button>
-            <button type="button" class="left" data-nudge="-1,0" aria-label="Half a cell left" data-i18n-aria-label="grid.nudge.leftAria"><svg class="i"><use href="#i-chev" /></svg></button>
-            <button id="nudgeReset" type="button" class="center" aria-label="Back to the detected position" title="Back to the detected position" data-i18n-aria-label="grid.nudge.reset" data-i18n-title="grid.nudge.reset"><i></i></button>
-            <button type="button" class="right" data-nudge="1,0" aria-label="Half a cell right" data-i18n-aria-label="grid.nudge.rightAria"><svg class="i"><use href="#i-chev" /></svg></button>
-            <button type="button" class="down" data-nudge="0,1" aria-label="Half a cell down" data-i18n-aria-label="grid.nudge.downAria"><svg class="i"><use href="#i-chev" /></svg></button>
-          </div>
-          <div class="nudge-text">
-            <span data-i18n="grid.nudge">Nudge ½ cell</span>
-            <output id="nudgeOut"></output>
+      <section class="sec refine">
+        <h2 id="gridTitle" class="refine-head">
+          <button id="refineBtn" type="button" aria-expanded="false" aria-controls="refineBody">
+            <span data-i18n="refine.title">Refine</span>
+            <small id="refineSummary"></small>
+            <svg class="i chev" aria-hidden="true"><use href="#i-chev" /></svg>
+          </button>
+        </h2>
+        <div id="refineBody" class="refine-body" inert>
+          <div class="refine-inner">
+            <div class="grid-row">
+              <input id="colsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Columns" title="Columns" data-i18n-title="grid.cols" data-i18n-aria-label="grid.cols" />
+              <button id="ratioLock" class="btn icon ghost" type="button" aria-pressed="true" aria-label="Keep ratio" title="Keep ratio" data-i18n-title="grid.lock" data-i18n-aria-label="grid.lock"><svg class="i"><use href="#i-link" /></svg></button>
+              <input id="rowsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Rows" title="Rows" data-i18n-title="grid.rows" data-i18n-aria-label="grid.rows" />
+              <button id="detectBtn" class="btn" type="button" title="Detect the grid again" data-i18n-title="grid.detect.title"><svg class="i"><use href="#i-detect" /></svg><span class="label" data-i18n="grid.detect">Detect</span></button>
+            </div>
+            <div class="nudge" title="If the cells fall on the edges, move the grid half a cell" data-i18n-title="grid.nudge.title">
+              <div class="pad" role="group" aria-label="Move the grid half a cell" data-i18n-aria-label="grid.nudge.aria">
+                <button type="button" class="up" data-nudge="0,-1" aria-label="Half a cell up" data-i18n-aria-label="grid.nudge.upAria"><svg class="i"><use href="#i-chev" /></svg></button>
+                <button type="button" class="left" data-nudge="-1,0" aria-label="Half a cell left" data-i18n-aria-label="grid.nudge.leftAria"><svg class="i"><use href="#i-chev" /></svg></button>
+                <button id="nudgeReset" type="button" class="center" aria-label="Back to the detected position" title="Back to the detected position" data-i18n-aria-label="grid.nudge.reset" data-i18n-title="grid.nudge.reset"><i></i></button>
+                <button type="button" class="right" data-nudge="1,0" aria-label="Half a cell right" data-i18n-aria-label="grid.nudge.rightAria"><svg class="i"><use href="#i-chev" /></svg></button>
+                <button type="button" class="down" data-nudge="0,1" aria-label="Half a cell down" data-i18n-aria-label="grid.nudge.downAria"><svg class="i"><use href="#i-chev" /></svg></button>
+              </div>
+              <div class="nudge-text">
+                <span id="nudgeLabel">Nudge ½ cell</span>
+                <output id="nudgeOut"></output>
+              </div>
+            </div>
+            <label class="fine" title="Splits every cell in four: twice the columns and rows. The nudge then moves a quarter of the detected cell." data-i18n-title="refine.fine.title">
+              <input id="fineToggle" type="checkbox" />
+              <span><span data-i18n="refine.fine">More precision</span><small id="fineHint"></small></span>
+            </label>
           </div>
         </div>
         <p id="gridNote" class="note" hidden></p>
