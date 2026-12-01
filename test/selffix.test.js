@@ -75,6 +75,19 @@ test('reacomodo 0.5×: una paleta con varios negros casi iguales no rompe la lí
   }
 });
 
+test('reacomodo 0.5×: una línea fina que no llega a pintar su celda se le da a esa celda', () => {
+  // Como el párpado: 7 pixeles de 12, 5 en la fila 2 (42 %) y 2 en la 1, con borde negro puro y
+  // relleno casi negro. Sin la regla la fila 2 sale blanca.
+  const tokens = [WHITE, BLACK, makeToken('#101010', 'CasiNegro')];
+  const { colors, pixels } = image(6, 4, 12, (x, y) => (y >= 1.85 && y < 2.45 ? (y < 1.95 || y >= 2.35 ? '#000000' : '#101010') : '#ffffff'));
+  assert.ok(vote(colors, 4, 6, tokens).slice(12, 18).every(p => p.finalToken === 'Blanco'), 'sin pixeles la fila 2 sale blanca');
+  const grid = vote(colors, 4, 6, tokens, pixels);
+  for (let r = 0; r < 4; r++) {
+    const row = grid.slice(r * 6, r * 6 + 6).map(p => p.finalToken);
+    assert.ok(row.every(t => (r === 2 ? t !== 'Blanco' : t === 'Blanco')), `fila ${r}: ${row.join(' ')}`);
+  }
+});
+
 test('reacomodo 0.5×: una línea que ya cae dentro de una fila no se toca', () => {
   const { colors, pixels } = image(4, 4, 10, (x, y) => (y >= 2 && y < 3 ? '#000000' : '#ffffff'));
   const grid = vote(colors, 4, 4, [WHITE, BLACK], pixels);

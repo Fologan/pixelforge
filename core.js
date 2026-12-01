@@ -698,12 +698,24 @@ const PixelForgeCore = (() => {
   //    cercano que esos pixeles no contradigan.
   //
   // REALIGN.minCell: con celdas de menos pixeles no hay media celda que medir y el reacomodo no
-  // corre. Los demás valores de REALIGN son fracciones de celda; los de HUE_SUPPORT, croma OKLab,
+  // corre. minContrast es distancia OKLab y sameColor, ΔE de CIELAB; los demás valores de
+  // REALIGN son fracciones de celda. Los de HUE_SUPPORT son croma OKLab,
   // grados de tono y fracciones de pixeles.
-  const REALIGN = { minCell: 10, minFill: 0.5, minThick: 0.6, maxThick: 1.4, minSide: 0.25, minContrast: 0.1 };
+  const REALIGN = { minCell: 10, minFill: 0.5, minThick: 0.5, maxThick: 1.4, minSide: 0.25, minContrast: 0.1, sameColor: 6 };
   const HUE_SUPPORT = { pixelChroma: 0.02, tokenChroma: 0.03, tol: 45, share: 0.1, altShare: 0.5, minColor: 0.15, maxExtra: 0.07 };
 
   const labDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  // CIELAB (D65), solo para decidir si dos colores son casi iguales: OKLab separa mucho los muy
+  // oscuros (#000000 y #050607 quedan a 0.12, más que un negro y un café), CIELAB no.
+  const rgbToCielab = ({ r, g, b }) => {
+    const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    const [R, G, B] = [lin(r), lin(g), lin(b)];
+    const f = (t) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+    const fx = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047);
+    const fy = f(0.2126 * R + 0.7152 * G + 0.0722 * B);
+    const fz = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
+    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  };
   const hueOfLab = (lab) => ({ C: Math.hypot(lab[1], lab[2]), h: (Math.atan2(lab[2], lab[1]) * 180 / Math.PI + 360) % 360 });
   const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
 
@@ -748,9 +760,20 @@ const PixelForgeCore = (() => {
     }
     const lineHex = new Map(lineTokens.map(t => [t.id, t.hex]));
     const lineLab = new Map(lineTokens.map(t => [t.id, rgbToOklab(hexToRgb(t.hex))]));
+    // Al buscar líneas, los tokens casi iguales (a menos de R.sameColor ΔE) son un solo color, el
+    // del más usado: una línea pintada con dos negros casi iguales sigue siendo una línea.
+    const seedOf = new Map(), seeds = [];
+    const cielab = new Map(lineTokens.map(t => [t.id, rgbToCielab(hexToRgb(t.hex))]));
+    for (const t of [...lineTokens].sort((a, b) => (b.count || 0) - (a.count || 0) || (a.id < b.id ? -1 : 1))) {
+      const l = cielab.get(t.id);
+      let best = null, bd = Infinity;
+      for (const s of seeds) { const d = labDist(l, cielab.get(s)); if (d < bd) { bd = d; best = s; } }
+      if (best !== null && bd <= R.sameColor) seedOf.set(t.id, best);
+      else { seeds.push(t.id); seedOf.set(t.id, t.id); }
+    }
     const toUser = new Map(), toLine = new Map();
     const userOf = (id) => { if (!toUser.has(id)) toUser.set(id, closestToken(classify, hexToRgb(lineHex.get(id))).id); return toUser.get(id); };
-    const lineOf = (id) => { if (!toLine.has(id)) toLine.set(id, closestToken(lineClassify, hexToRgb(hexOf(id))).id); return toLine.get(id); };
+    const lineOf = (id) => { if (!toLine.has(id)) toLine.set(id, seedOf.get(closestToken(lineClassify, hexToRgb(hexOf(id))).id)); return toLine.get(id); };
     // Token (de la paleta de las líneas) de cada pixel, calculado solo cuando hace falta y una
     // sola vez por color.
     const ids = tokens.map(t => t.id);
@@ -764,7 +787,7 @@ const PixelForgeCore = (() => {
       if (pixTok[k] < 0) {
         const ck = colorKey(k * 4);
         let t = byColor.get(ck);
-        if (t === undefined) byColor.set(ck, t = idIndex.get(closestToken(lineClassify, pixelRgb(x, y)).id));
+        if (t === undefined) byColor.set(ck, t = idIndex.get(seedOf.get(closestToken(lineClassify, pixelRgb(x, y)).id)));
         pixTok[k] = t;
       }
       return lineIds[pixTok[k]];
@@ -804,7 +827,7 @@ const PixelForgeCore = (() => {
         if (!ch[0].length) return null;
         const med = v => { v.sort((p, q) => p - q); return v[v.length >> 1]; };
         const rgb = { r: med(ch[0]), g: med(ch[1]), b: med(ch[2]) };
-        return { line: closestToken(lineClassify, rgb).id, user: closestToken(classify, rgb).id };
+        return { line: seedOf.get(closestToken(lineClassify, rgb).id), user: closestToken(classify, rgb).id };
       };
       const found = [];
       for (const dir of ['h', 'v']) {
@@ -847,7 +870,9 @@ const PixelForgeCore = (() => {
             const cell = (p1 - p0) / 2, thick = hi - lo + 1;
             if (thick > R.maxThick * cell || thick < R.minThick * cell) continue; // no es de una celda de grueso
             const fa = (edge - lo) / (edge - p0), fb = (hi - edge + 1) / (p1 - edge);
-            if (Math.min(fa, fb) < R.minSide) continue;          // casi toda en una celda
+            // Casi toda en una celda: no hay nada que reacomodar si esa celda ya tiene el color de
+            // la línea. Si no lo tiene (una línea fina que no llega a la mitad de la celda), se le da.
+            if (Math.min(fa, fb) < R.minSide && lineOf(state[fa > fb ? ra * cols + ca : rb * cols + cb]) === X) continue;
             const restA = rest(ra, ca, dir, lo, hi), restB = rest(rb, cb, dir, lo, hi);
             if (!restA || !restB) continue;
             // Una línea de verdad destaca de lo que tiene a los dos lados.
