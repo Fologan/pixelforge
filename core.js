@@ -710,7 +710,9 @@ const PixelForgeCore = (() => {
   // colors: ColorPromedioPixel por celda (con niveles si se aplican a la imagen).
   // pixels: { data, width, height, cutsX, cutsY, levels } de la imagen que se reconstruyó.
   // Devuelve Map índice de celda → [{ kind: 'reacomodo' | 'tono', token, reason }], en orden.
-  function selfTokenFixes(colors, rows, cols, { tokens, match, pixels, realign = true, hue = true, realignOptions = {}, hueOptions = {} }) {
+  // linePalette: 'reference' (por defecto) busca las líneas con la paleta de referencia; 'own',
+  // con la paleta que se pasa.
+  function selfTokenFixes(colors, rows, cols, { tokens, match, pixels, realign = true, hue = true, realignOptions = {}, hueOptions = {}, linePalette = 'reference' }) {
     const fixes = new Map();
     if (!pixels || !tokens.length || (!realign && !hue)) return fixes;
     const R = { ...REALIGN, ...realignOptions }, Hs = { ...HUE_SUPPORT, ...hueOptions };
@@ -726,9 +728,34 @@ const PixelForgeCore = (() => {
       const rgb = { r: data[k] * a + 255 * (1 - a), g: data[k + 1] * a + 255 * (1 - a), b: data[k + 2] * a + 255 * (1 - a) };
       return levels ? applyLevels(rgb, levels) : rgb;
     };
-    // Token de cada pixel, calculado solo cuando hace falta y una sola vez por color.
+    // Las líneas se buscan con la paleta de referencia (la de compresión por defecto, sacada de
+    // los mismos colores) y no con la del usuario: con una paleta de muchos colores el negro de
+    // una línea se reparte entre varios negros casi iguales y ninguno domina. Lo que se decide
+    // se traduce después al token más cercano de la paleta del usuario.
+    let lineTokens = tokens, lineClassify = classify;
+    if (realign && linePalette === 'reference') {
+      const ref = refinePalette(paletteFromColors(colors, { ...DEFAULT_PALETTE, manualTokens: [], removedByUser: [] }).recommendedTokens, {});
+      // Los tokens del usuario sin parecido en la de referencia también cuentan: una línea que
+      // siempre cae a media celda no deja ninguna celda de su color en los promedios.
+      // Entre ellos, uno por grupo de casi iguales (el más usado), por la misma razón.
+      const refLabs = ref.tokens.map(t => rgbToOklab(hexToRgb(t.hex)));
+      const extra = [];
+      for (const t of [...tokens].sort((a, b) => (b.count || 0) - (a.count || 0))) {
+        const l = rgbToOklab(hexToRgb(t.hex));
+        if (refLabs.every(q => labDist(l, q) > R.minContrast)) { extra.push(t); refLabs.push(l); }
+      }
+      lineTokens = [...ref.tokens, ...extra]; lineClassify = [...(ref.match || ref.tokens), ...extra];
+    }
+    const lineHex = new Map(lineTokens.map(t => [t.id, t.hex]));
+    const lineLab = new Map(lineTokens.map(t => [t.id, rgbToOklab(hexToRgb(t.hex))]));
+    const toUser = new Map(), toLine = new Map();
+    const userOf = (id) => { if (!toUser.has(id)) toUser.set(id, closestToken(classify, hexToRgb(lineHex.get(id))).id); return toUser.get(id); };
+    const lineOf = (id) => { if (!toLine.has(id)) toLine.set(id, closestToken(lineClassify, hexToRgb(hexOf(id))).id); return toLine.get(id); };
+    // Token (de la paleta de las líneas) de cada pixel, calculado solo cuando hace falta y una
+    // sola vez por color.
     const ids = tokens.map(t => t.id);
-    const idIndex = new Map(ids.map((id, i) => [id, i]));
+    const lineIds = lineTokens.map(t => t.id);
+    const idIndex = new Map(lineIds.map((id, i) => [id, i]));
     const pixTok = new Int16Array(width * height).fill(-1);
     const byColor = new Map();
     const colorKey = (k) => ((data[k] << 16) | (data[k + 1] << 8) | data[k + 2]) * 256 + data[k + 3];
@@ -737,10 +764,10 @@ const PixelForgeCore = (() => {
       if (pixTok[k] < 0) {
         const ck = colorKey(k * 4);
         let t = byColor.get(ck);
-        if (t === undefined) byColor.set(ck, t = idIndex.get(closestToken(classify, pixelRgb(x, y)).id));
+        if (t === undefined) byColor.set(ck, t = idIndex.get(closestToken(lineClassify, pixelRgb(x, y)).id));
         pixTok[k] = t;
       }
-      return ids[pixTok[k]];
+      return lineIds[pixTok[k]];
     };
     const labByColor = new Map();
     const pixelLab = (x, y) => {
@@ -776,7 +803,8 @@ const PixelForgeCore = (() => {
         }
         if (!ch[0].length) return null;
         const med = v => { v.sort((p, q) => p - q); return v[v.length >> 1]; };
-        return closestToken(classify, { r: med(ch[0]), g: med(ch[1]), b: med(ch[2]) }).id;
+        const rgb = { r: med(ch[0]), g: med(ch[1]), b: med(ch[2]) };
+        return { line: closestToken(lineClassify, rgb).id, user: closestToken(classify, rgb).id };
       };
       const found = [];
       for (const dir of ['h', 'v']) {
@@ -823,7 +851,7 @@ const PixelForgeCore = (() => {
             const restA = rest(ra, ca, dir, lo, hi), restB = rest(rb, cb, dir, lo, hi);
             if (!restA || !restB) continue;
             // Una línea de verdad destaca de lo que tiene a los dos lados.
-            const contrast = Math.min(labDist(tokenLab.get(X), tokenLab.get(restA)), labDist(tokenLab.get(X), tokenLab.get(restB)));
+            const contrast = Math.min(labDist(lineLab.get(X), lineLab.get(restA.line)), labDist(lineLab.get(X), lineLab.get(restB.line)));
             if (contrast < R.minContrast) continue;
             found.push({ dir, a: ra * cols + ca, b: rb * cols + cb, X, fa, fb, restA, restB, contrast, k: dir === 'h' ? r : c, t: dir === 'h' ? c : r });
           }
@@ -847,14 +875,16 @@ const PixelForgeCore = (() => {
         const toA = sa > sb;
         const axis = run[0].dir === 'h' ? 'fila' : 'columna', k = run[0].k;
         const span = `${run[0].dir === 'h' ? 'columnas' : 'filas'} ${run[0].t + 1}–${run[run.length - 1].t + 1}`;
-        const where = `línea ${hexOf(run[0].X)} a media celda entre ${axis}s ${k + 1} y ${k + 2} (${span}; ${Math.round(sa * 100)} % y ${Math.round(sb * 100)} %)`;
-        const info = { dir: run[0].dir, line: hexOf(run[0].X), a: k + 1, b: k + 2, from: run[0].t + 1, to: run[run.length - 1].t + 1, shareA: Math.round(sa * 100), shareB: Math.round(sb * 100) };
+        const Xu = userOf(run[0].X);
+        const where = `línea ${hexOf(Xu)} a media celda entre ${axis}s ${k + 1} y ${k + 2} (${span}; ${Math.round(sa * 100)} % y ${Math.round(sb * 100)} %)`;
+        const info = { dir: run[0].dir, line: hexOf(Xu), a: k + 1, b: k + 2, from: run[0].t + 1, to: run[run.length - 1].t + 1, shareA: Math.round(sa * 100), shareB: Math.round(sb * 100) };
         for (const f of run) {
           const [owner, other, otherRest] = toA ? [f.a, f.b, f.restB] : [f.b, f.a, f.restA];
+          // forbid y las comparaciones van en tokens de la paleta de las líneas.
           const free = (i, t) => !decided.has(i) && !(forbid.get(i) || new Set()).has(t);
-          if (state[owner] !== f.X && free(owner, f.X)) note(owner, 'reacomodo', f.X, `Reacomodo 0.5×: ${where}; va en esta ${axis}.`, { ...info, here: true });
+          if (lineOf(state[owner]) !== f.X && free(owner, f.X)) note(owner, 'reacomodo', Xu, `Reacomodo 0.5×: ${where}; va en esta ${axis}.`, { ...info, here: true });
           decided.add(owner);
-          if (state[other] === f.X && free(other, otherRest)) note(other, 'reacomodo', otherRest, `Reacomodo 0.5×: ${where}; va en la ${axis} vecina y aquí queda lo que hay sin ella.`, { ...info, here: false });
+          if (lineOf(state[other]) === f.X && free(other, otherRest.line)) note(other, 'reacomodo', otherRest.user, `Reacomodo 0.5×: ${where}; va en la ${axis} vecina y aquí queda lo que hay sin ella.`, { ...info, here: false });
           if (!forbid.has(other)) forbid.set(other, new Set());
           forbid.get(other).add(f.X);
           decided.add(other);

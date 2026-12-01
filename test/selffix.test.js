@@ -62,6 +62,19 @@ test('reacomodo 0.5×: con celdas de menos pixeles que REALIGN.minCell no se apl
   }
 });
 
+test('reacomodo 0.5×: una paleta con varios negros casi iguales no rompe la línea', () => {
+  // La línea alterna tres grises oscuros casi iguales, y la paleta tiene un token para cada uno:
+  // ninguno domina solo, pero son la misma línea.
+  const darks = ['#202020', '#262626', '#2c2c2c'];
+  const tokens = [WHITE, ...darks.map((h, i) => makeToken(h, 'Oscuro' + i))];
+  const { colors, pixels } = image(6, 4, 12, (x, y) => (y >= 1.5 && y < 2.5 ? darks[Math.floor(x * 12) % 3] : '#ffffff'));
+  const grid = vote(colors, 4, 6, tokens, pixels);
+  for (let r = 0; r < 4; r++) {
+    const row = grid.slice(r * 6, r * 6 + 6).map(p => p.finalToken);
+    assert.ok(row.every(t => (r === 2 ? t.startsWith('Oscuro') : t === 'Blanco')), `fila ${r}: ${row.join(' ')}`);
+  }
+});
+
 test('reacomodo 0.5×: una línea que ya cae dentro de una fila no se toca', () => {
   const { colors, pixels } = image(4, 4, 10, (x, y) => (y >= 2 && y < 3 ? '#000000' : '#ffffff'));
   const grid = vote(colors, 4, 4, [WHITE, BLACK], pixels);
