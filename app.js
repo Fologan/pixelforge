@@ -160,6 +160,9 @@
     const advanced = state.advancedPalette;
     const onImage = advanced && state.levels.target === 'image';
     state.recon.colors = onImage ? state.recon.raw.map(c => Core.applyLevels(c, state.levels)) : state.recon.raw;
+    // Los pixeles de la imagen, para corregir el SelfToken antes del voto (ver voteGrid).
+    const { data, width, height } = state.source;
+    state.recon.pixels = { data, width, height, cutsX: state.recon.cutsX, cutsY: state.recon.cutsY, levels: onImage ? { ...state.levels } : null };
     const { predefinedTokens, recommendedTokens } = Core.paletteFromColors(state.recon.colors, state.palette);
     const refined = Core.refinePalette(recommendedTokens, { levels: advanced && !onImage ? state.levels : null, familyLimits: advanced ? state.palette.familyLimits : {} });
     Object.assign(state.palette, { predefinedTokens, recommendedTokens: refined.tokens, families: refined.families });
@@ -168,6 +171,7 @@
     if (state.hover && !tokenById(state.hover)) state.hover = null;
   }
 
+  const fixCache = {};
   function revote() {
     const { cols, rows, colors } = state.recon;
     state.grid = Core.voteGrid(colors, rows, cols, {
@@ -175,7 +179,9 @@
       tokens: state.palette.recommendedTokens,
       settings: state.settings,
       locked: state.locked,
-      match: state.match
+      match: state.match,
+      pixels: state.recon.pixels,
+      fixCache
     });
     if (!state.token) state.token = mostUsedToken();
     layerDirty = true;
@@ -913,7 +919,12 @@
       const t = tokenById(v.token);
       return `<li><i class="mini-chip" style="display:inline-block;vertical-align:-2px;background:${t.hex}"></i> ${Math.round(v.weight)}: ${v.reasons.map(r => escapeHtml(r.reason) + ' ' + Math.round(r.weight)).join(', ')}</li>`;
     });
-    $('cellVotes').innerHTML = rows.join('') + `<ul class="reasons">${reasons.join('')}</ul>`;
+    // Correcciones del SelfToken con los pixeles de la imagen, antes del voto.
+    const fixes = (p.selfFixes || []).map(f => {
+      const t = tokenById(f.token);
+      return `<li><i class="mini-chip" style="display:inline-block;vertical-align:-2px;background:${t.hex}"></i> ${escapeHtml(f.reason)}</li>`;
+    });
+    $('cellVotes').innerHTML = (fixes.length ? `<ul class="reasons">${fixes.join('')}</ul>` : '') + rows.join('') + `<ul class="reasons">${reasons.join('')}</ul>`;
   }
 
   function escapeHtml(value) {

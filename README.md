@@ -50,7 +50,12 @@ igualan los casi negros y los casi blancos y suben el contraste, sobre la imagen
 paleta) y un slider por tira que reduce sus colores fundiendo los más parecidos. Imagen y
 paleta guardan cada una sus ajustes, y la app los recuerda entre visitas.
 
-En «Avanzado» están las capas, las guardas, los pesos y la
+Antes del voto, el color propio de cada celda se corrige mirando los pixeles de la imagen:
+una línea de una celda de grueso que cae a media celda se lleva entera a una de las dos
+celdas (reacomodo 0.5×; con celdas de menos de 10 pixeles no se aplica), y un color no se
+le da a una celda cuyos pixeles tienen otro tono (respaldo de tono).
+
+En «Avanzado» están las capas, las guardas, las correcciones de antes del voto, los pesos y la
 repetición del proceso paso a paso. Se exporta en PNG (tamaño nativo o ampliado), SVG, JSON
 del modelo y paleta `.hex`; la paleta se importa desde `.hex`, `.gpl`, `.txt` o `.json`.
 

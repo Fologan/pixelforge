@@ -686,6 +686,232 @@ const PixelForgeCore = (() => {
     return { tokens: out, match, families };
   }
 
+  // ---- Antes del voto: el SelfToken se corrige con los pixeles de la imagen ----
+  // Dos reglas que miran dentro de cada celda antes de que voten los vecinos. Todo se mide en
+  // celdas de la rejilla de la imagen (sus cortes), nunca en un número fijo de pixeles:
+  //
+  // 1. Reacomodo 0.5×. Una línea de una celda de grueso que cae a media celda entre dos celdas
+  //    vecinas (la mitad en cada una) se lleva entera a la que ocupa más, la misma en todo el
+  //    tramo. La otra celda, si tenía la línea, toma lo que hay en ella sin la línea.
+  // 2. Respaldo de tono. Un token de color no vale para una celda si sus pixeles con color
+  //    tienen otro tono (un café sobre una celda verde azulada oscura): se usa el token más
+  //    cercano que esos pixeles no contradigan.
+  //
+  // REALIGN.minCell: con celdas de menos pixeles no hay media celda que medir y el reacomodo no
+  // corre. Los demás valores de REALIGN son fracciones de celda; los de HUE_SUPPORT, croma OKLab,
+  // grados de tono y fracciones de pixeles.
+  const REALIGN = { minCell: 10, minFill: 0.5, minThick: 0.6, maxThick: 1.4, minSide: 0.25, minContrast: 0.1 };
+  const HUE_SUPPORT = { pixelChroma: 0.02, tokenChroma: 0.03, tol: 45, share: 0.1, altShare: 0.5, minColor: 0.15, maxExtra: 0.07 };
+
+  const labDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const hueOfLab = (lab) => ({ C: Math.hypot(lab[1], lab[2]), h: (Math.atan2(lab[2], lab[1]) * 180 / Math.PI + 360) % 360 });
+  const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+
+  // colors: ColorPromedioPixel por celda (con niveles si se aplican a la imagen).
+  // pixels: { data, width, height, cutsX, cutsY, levels } de la imagen que se reconstruyó.
+  // Devuelve Map índice de celda → [{ kind: 'reacomodo' | 'tono', token, reason }], en orden.
+  function selfTokenFixes(colors, rows, cols, { tokens, match, pixels, realign = true, hue = true, realignOptions = {}, hueOptions = {} }) {
+    const fixes = new Map();
+    if (!pixels || !tokens.length || (!realign && !hue)) return fixes;
+    const R = { ...REALIGN, ...realignOptions }, Hs = { ...HUE_SUPPORT, ...hueOptions };
+    const { data, width, height, cutsX, cutsY, levels } = pixels;
+    const classify = match || tokens;
+    const byId = new Map(tokens.map(t => [t.id, t]));
+    const tokenLab = new Map(tokens.map(t => [t.id, rgbToOklab(hexToRgb(t.hex))]));
+    const hexOf = (id) => byId.get(id)?.hex || id;
+    const cx = (c) => cutsX ? Math.floor(cutsX[c]) : Math.round(c * width / cols);
+    const cy = (r) => cutsY ? Math.floor(cutsY[r]) : Math.round(r * height / rows);
+    const pixelRgb = (x, y) => {
+      const k = (y * width + x) * 4, a = data[k + 3] / 255;
+      const rgb = { r: data[k] * a + 255 * (1 - a), g: data[k + 1] * a + 255 * (1 - a), b: data[k + 2] * a + 255 * (1 - a) };
+      return levels ? applyLevels(rgb, levels) : rgb;
+    };
+    // Token de cada pixel, calculado solo cuando hace falta y una sola vez por color.
+    const ids = tokens.map(t => t.id);
+    const idIndex = new Map(ids.map((id, i) => [id, i]));
+    const pixTok = new Int16Array(width * height).fill(-1);
+    const byColor = new Map();
+    const colorKey = (k) => ((data[k] << 16) | (data[k + 1] << 8) | data[k + 2]) * 256 + data[k + 3];
+    const pixelToken = (x, y) => {
+      const k = y * width + x;
+      if (pixTok[k] < 0) {
+        const ck = colorKey(k * 4);
+        let t = byColor.get(ck);
+        if (t === undefined) byColor.set(ck, t = idIndex.get(closestToken(classify, pixelRgb(x, y)).id));
+        pixTok[k] = t;
+      }
+      return ids[pixTok[k]];
+    };
+    const labByColor = new Map();
+    const pixelLab = (x, y) => {
+      const ck = colorKey((y * width + x) * 4);
+      let lab = labByColor.get(ck);
+      if (!lab) labByColor.set(ck, lab = rgbToOklab(pixelRgb(x, y)));
+      return lab;
+    };
+    const state = colors.map(c => closestToken(classify, c).id);
+    const note = (i, kind, token, reason) => {
+      if (!fixes.has(i)) fixes.set(i, []);
+      fixes.get(i).push({ kind, token, reason });
+      state[i] = token;
+    };
+
+    if (realign && Math.min(width / cols, height / rows) >= R.minCell) realignLines();
+    if (hue) hueSupport();
+    return fixes;
+
+    function realignLines() {
+      // Lo que hay en una celda sin la línea: el token de la mediana de sus pixeles fuera de la
+      // banda de la línea y de un pixel de borde a cada lado (el borde suavizado es una mezcla).
+      const rest = (r, c, dir, lo, hi) => {
+        const ch = [[], [], []];
+        for (let y = cy(r); y < cy(r + 1); y++) {
+          for (let x = cx(c); x < cx(c + 1); x++) {
+            const p = dir === 'h' ? y : x;
+            if (p >= lo - 1 && p <= hi + 1) continue;
+            const rgb = pixelRgb(x, y);
+            ch[0].push(rgb.r); ch[1].push(rgb.g); ch[2].push(rgb.b);
+          }
+        }
+        if (!ch[0].length) return null;
+        const med = v => { v.sort((p, q) => p - q); return v[v.length >> 1]; };
+        return closestToken(classify, { r: med(ch[0]), g: med(ch[1]), b: med(ch[2]) }).id;
+      };
+      const found = [];
+      for (const dir of ['h', 'v']) {
+        for (let r = 0; r < rows - (dir === 'h' ? 1 : 0); r++) {
+          for (let c = 0; c < cols - (dir === 'v' ? 1 : 0); c++) {
+            const ra = r, ca = c, rb = dir === 'h' ? r + 1 : r, cb = dir === 'v' ? c + 1 : c;
+            const x0 = cx(ca), x1 = cx(cb + 1), y0 = cy(ra), y1 = cy(rb + 1);
+            const edge = dir === 'h' ? cy(rb) : cx(cb);
+            const [p0, p1, q0, q1] = dir === 'h' ? [y0, y1, x0, x1] : [x0, x1, y0, y1];
+            if (edge - p0 < 2 || p1 - edge < 2 || q1 - q0 < 2) continue;
+            const at = (p, q) => pixelToken(dir === 'h' ? q : p, dir === 'h' ? p : q);
+            // Filtro rápido: si a un cuarto de cada celda y en el borde, en tres puntos a lo largo,
+            // todo es el mismo token, por aquí no pasa ninguna línea.
+            const pa = Math.floor(p0 + (edge - p0) / 4), pb = Math.floor(p1 - 1 - (p1 - edge) / 4);
+            const e = at(edge, (q0 + q1) >> 1);
+            let flat = true;
+            for (const q of [q0 + ((q1 - q0) >> 2), (q0 + q1) >> 1, q1 - 1 - ((q1 - q0) >> 2)]) {
+              if (at(pa, q) !== e || at(edge, q) !== e || at(pb, q) !== e) { flat = false; break; }
+            }
+            if (flat) continue;
+            // Candidato: el token que domina una franja de un cuarto de celda a cada lado del borde.
+            const quarter = Math.max(1, Math.round((p1 - p0) / 8));
+            const strip = new Map();
+            for (let p = edge - quarter; p < edge + quarter; p++) for (let q = q0; q < q1; q++) { const t = at(p, q); strip.set(t, (strip.get(t) || 0) + 1); }
+            const [X, xn] = [...strip].sort((u, w) => w[1] - u[1])[0];
+            if (xn < 0.5 * 2 * quarter * (q1 - q0)) continue;
+            // Perfil de la línea a través del borde: las filas (o columnas) de pixeles donde domina.
+            let lo = -1, hi = -1, gap = false;
+            for (let p = p0; p < p1; p++) {
+              let hit = 0;
+              for (let q = q0; q < q1; q++) if (at(p, q) === X) hit++;
+              if (hit / (q1 - q0) >= R.minFill) {
+                if (lo < 0) lo = p; else if (p !== hi + 1) gap = true;
+                hi = p;
+              }
+            }
+            if (lo < 0 || gap) continue;                          // sin línea, o con huecos
+            if (lo <= p0 || hi >= p1 - 1) continue;              // toca el lado lejano: es una mancha
+            if (lo >= edge || hi < edge) continue;               // no cruza el borde
+            const cell = (p1 - p0) / 2, thick = hi - lo + 1;
+            if (thick > R.maxThick * cell || thick < R.minThick * cell) continue; // no es de una celda de grueso
+            const fa = (edge - lo) / (edge - p0), fb = (hi - edge + 1) / (p1 - edge);
+            if (Math.min(fa, fb) < R.minSide) continue;          // casi toda en una celda
+            const restA = rest(ra, ca, dir, lo, hi), restB = rest(rb, cb, dir, lo, hi);
+            if (!restA || !restB) continue;
+            // Una línea de verdad destaca de lo que tiene a los dos lados.
+            const contrast = Math.min(labDist(tokenLab.get(X), tokenLab.get(restA)), labDist(tokenLab.get(X), tokenLab.get(restB)));
+            if (contrast < R.minContrast) continue;
+            found.push({ dir, a: ra * cols + ca, b: rb * cols + cb, X, fa, fb, restA, restB, contrast, k: dir === 'h' ? r : c, t: dir === 'h' ? c : r });
+          }
+        }
+      }
+      // Tramos: mismo borde, dirección y token, contiguos a lo largo de la línea.
+      found.sort((p, q) => p.dir.localeCompare(q.dir) || p.k - q.k || p.X.localeCompare(q.X) || p.t - q.t);
+      const runs = [];
+      for (const f of found) {
+        const run = runs[runs.length - 1], last = run && run[run.length - 1];
+        if (last && last.dir === f.dir && last.k === f.k && last.X === f.X && last.t === f.t - 1) run.push(f);
+        else runs.push([f]);
+      }
+      // Primero los tramos que más contrastan: si dos líneas se disputan una celda, decide la
+      // que más destaca, y una celda ya decidida no recibe el color que esa línea le quitó.
+      const strength = run => run.reduce((s, f) => s + f.contrast, 0) / run.length;
+      runs.sort((p, q) => strength(q) - strength(p));
+      const decided = new Set(), forbid = new Map();
+      for (const run of runs) {
+        const sa = run.reduce((s, f) => s + f.fa, 0) / run.length, sb = run.reduce((s, f) => s + f.fb, 0) / run.length;
+        const toA = sa > sb;
+        const axis = run[0].dir === 'h' ? 'fila' : 'columna', k = run[0].k;
+        const span = `${run[0].dir === 'h' ? 'columnas' : 'filas'} ${run[0].t + 1}–${run[run.length - 1].t + 1}`;
+        const where = `línea ${hexOf(run[0].X)} a media celda entre ${axis}s ${k + 1} y ${k + 2} (${span}; ${Math.round(sa * 100)} % y ${Math.round(sb * 100)} %)`;
+        for (const f of run) {
+          const [owner, other, otherRest] = toA ? [f.a, f.b, f.restB] : [f.b, f.a, f.restA];
+          const free = (i, t) => !decided.has(i) && !(forbid.get(i) || new Set()).has(t);
+          if (state[owner] !== f.X && free(owner, f.X)) note(owner, 'reacomodo', f.X, `Reacomodo 0.5×: ${where}; va en esta ${axis}.`);
+          decided.add(owner);
+          if (state[other] === f.X && free(other, otherRest)) note(other, 'reacomodo', otherRest, `Reacomodo 0.5×: ${where}; va en la ${axis} vecina y aquí queda lo que hay sin ella.`);
+          if (!forbid.has(other)) forbid.set(other, new Set());
+          forbid.get(other).add(f.X);
+          decided.add(other);
+        }
+      }
+    }
+
+    function hueSupport() {
+      const cellHues = new Map();
+      const huesOf = (i) => {
+        if (cellHues.has(i)) return cellHues.get(i);
+        const r = Math.floor(i / cols), c = i % cols;
+        const hues = [];
+        let n = 0, ma = 0, mb = 0;
+        const yEnd = Math.min(height, Math.max(cy(r) + 1, cy(r + 1))), xEnd = Math.min(width, Math.max(cx(c) + 1, cx(c + 1)));
+        for (let y = cy(r); y < yEnd; y++) {
+          for (let x = cx(c); x < xEnd; x++) {
+            const lab = pixelLab(x, y), { C, h } = hueOfLab(lab);
+            n++; ma += lab[1]; mb += lab[2];
+            if (C >= Hs.pixelChroma) hues.push(h);
+          }
+        }
+        const res = { n, hues, own: hueOfLab([0, ma / Math.max(1, n), mb / Math.max(1, n)]) };
+        cellHues.set(i, res);
+        return res;
+      };
+      // Qué parte de los pixeles con color de la celda tiene el tono del token. Un token casi
+      // neutro, o una celda casi sin pixeles con color, no se contradicen: cuentan como 1.
+      const support = (i, id) => {
+        const t = hueOfLab(tokenLab.get(id));
+        if (t.C < Hs.tokenChroma) return 1;
+        const { n, hues } = huesOf(i);
+        if (hues.length < Hs.minColor * n) return 1;
+        return hues.filter(h => hueGap(h, t.h) <= Hs.tol).length / hues.length;
+      };
+      // El reemplazo pide más: que tenga el tono propio de la celda (el de su color medio) o el de
+      // al menos la mitad de sus pixeles con color. Con ruido de color, el 10 % lo junta cualquier
+      // tono y saldrían verdes o rojos sobre un gris.
+      const allowed = (i, id) => {
+        const t = hueOfLab(tokenLab.get(id));
+        if (t.C < Hs.tokenChroma) return true;
+        const { n, hues, own } = huesOf(i);
+        if (hues.length < Hs.minColor * n) return true;
+        return (own.C >= Hs.pixelChroma && hueGap(t.h, own.h) <= Hs.tol) || support(i, id) >= Hs.altShare;
+      };
+      for (let i = 0; i < state.length; i++) {
+        const tok = state[i];
+        if (support(i, tok) >= Hs.share) continue;
+        const p = rgbToOklab(colors[i]);
+        const alt = ids.filter(t => t !== tok && allowed(i, t))
+          .sort((a, b) => labDist(p, tokenLab.get(a)) - labDist(p, tokenLab.get(b)))[0];
+        // Si el reemplazo queda mucho más lejos del color de la celda, es peor el remedio.
+        if (!alt || labDist(p, tokenLab.get(alt)) > labDist(p, tokenLab.get(tok)) + Hs.maxExtra) continue;
+        const { n, hues } = huesOf(i);
+        note(i, 'tono', alt, `Respaldo de tono: ${hexOf(tok)} (tono ${Math.round(hueOfLab(tokenLab.get(tok)).h)}°) era el más cercano, pero de los ${hues.length} de ${n} pixeles con color de la celda menos del ${Math.round(Hs.share * 100)} % tiene un tono a ±${Hs.tol}° de él.`);
+      }
+    }
+  }
+
   function sharedSelfToken(a, b) {
     if (!a || !b) return null;
     return a.selfToken === b.selfToken ? a.selfToken : null;
@@ -698,8 +924,24 @@ const PixelForgeCore = (() => {
   // SelfToken, sin capas de voto; siguen aportando su SelfToken a los vecinos.
   // `match` (opcional, de refinePalette): con qué se clasifica el color de cada celda. Un
   // override se clasifica siempre contra el color final de los tokens.
-  function voteGrid(colors, rows, cols, { overrides, tokens, settings, locked, match }) {
+  // `pixels` (opcional): la imagen reconstruida ({ data, width, height, cutsX, cutsY, levels }).
+  // Con ella, el reacomodo 0.5× y el respaldo de tono corrigen el SelfToken antes del voto
+  // (settings.enableRealign, settings.enableHueSupport); las celdas retocadas o protegidas no
+  // se corrigen. `fixCache` (opcional): objeto donde se guardan esas correcciones mientras no
+  // cambien la paleta, la imagen ni esas dos opciones.
+  function voteGrid(colors, rows, cols, { overrides, tokens, settings, locked, match, pixels, fixCache }) {
     const byId = new Map(tokens.map(t => [t.id, t]));
+    const realign = settings.enableRealign !== false, hue = settings.enableHueSupport !== false;
+    let fixes = null;
+    if (pixels && (realign || hue)) {
+      const c = fixCache;
+      if (c && c.tokens === tokens && c.match === match && c.pixels === pixels && c.colors === colors && c.realign === realign && c.hue === hue) {
+        fixes = c.fixes;
+      } else {
+        fixes = selfTokenFixes(colors, rows, cols, { tokens, match, pixels, realign, hue });
+        if (c) Object.assign(c, { tokens, match, pixels, colors, realign, hue, fixes });
+      }
+    }
     const grid = [];
     const getPixel = (row, col) => (row < 0 || col < 0 || row >= rows || col >= cols ? null : grid[row * cols + col] || null);
     const tokenDistance = (a, b) => hslDistance(byId.get(a).hsl, byId.get(b).hsl);
@@ -710,21 +952,25 @@ const PixelForgeCore = (() => {
         const avg = colors[row * cols + col];
         const overrideColorPixel = (overrides && overrides.get(row + ',' + col)) || null;
         const source = overrideColorPixel ? hexToRgb(overrideColorPixel) : avg;
-        const selfToken = closestToken(overrideColorPixel || !match ? tokens : match, source);
+        const colorToken = closestToken(overrideColorPixel || !match ? tokens : match, source).id;
+        const fix = !overrideColorPixel && fixes && !(locked && locked.has(row + ',' + col)) ? fixes.get(row * cols + col) : null;
+        const selfToken = fix ? fix[fix.length - 1].token : colorToken;
         grid.push({
           id,
           row,
           col,
           colorPromedioPixel: avg,
           overrideColorPixel,
-          selfToken: selfToken.id,
+          colorToken,
+          selfFixes: fix || null,
+          selfToken,
           bonusVertical: false,
           bonusHorizontal: false,
           bonusDiagonalDescendente: false,
           bonusDiagonalAscendente: false,
           bonusTokens: { vertical: null, horizontal: null, diagDesc: null, diagAsc: null },
           confidence: 0,
-          finalToken: selfToken.id,
+          finalToken: selfToken,
           results: {}
         });
       }
@@ -789,6 +1035,8 @@ const PixelForgeCore = (() => {
     enableDiagonal: true,
     enableTopologyGuard: true,
     enableAccentGuard: true,
+    enableRealign: true,
+    enableHueSupport: true,
     selfWeight: 60,
     bonusWeight: 20,
     chainWeight: 5,
@@ -799,7 +1047,7 @@ const PixelForgeCore = (() => {
   return {
     clamp, mod, rgbToHex, hexToRgb, rgbToHsl, rgbToOklab, oklabToRgb, hslChroma, hslDistance, kMeansHsl, computeVote,
     cellColors, artRgba, detectAndReconstruct, paletteColumn, makeToken, paletteFromColors, closestToken, tokenDistanceOklab,
-    applyLevels, colorFamily, refinePalette, FAMILIES,
+    applyLevels, colorFamily, refinePalette, FAMILIES, selfTokenFixes, REALIGN, HUE_SUPPORT,
     voteGrid, parsePaletteText, DEFAULT_PALETTE, DEFAULT_SETTINGS, DEFAULT_LEVELS
   };
 })();
