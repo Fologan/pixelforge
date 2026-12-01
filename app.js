@@ -69,7 +69,7 @@
     sourceBytes: null,
     resultBytes: null,
     recon: null,
-    palette: { ...Core.DEFAULT_PALETTE, predefinedTokens: [], recommendedTokens: [], manualTokens: [], removedByUser: [], familyLimits: {}, families: [] },
+    palette: { ...Core.DEFAULT_PALETTE, predefinedTokens: [], recommendedTokens: [], manualTokens: [], removedByUser: [], offTokens: [], familyLimits: {}, families: [] },
     levels: { ...Core.DEFAULT_LEVELS },
     // Ajustes de color de cada modo de niveles ('image' y 'palette'): niveles, cantidad de
     // colores y límites por familia. Los del modo activo son state.levels,
@@ -405,6 +405,7 @@
     state.selected = null;
     state.palette.manualTokens = [];
     state.palette.removedByUser = [];
+    state.palette.offTokens = [];
     // Los límites por familia dependen de la imagen: se vacían en los dos modos.
     Object.values(state.colorModes).forEach(m => { m.familyLimits = {}; });
     state.palette.familyLimits = state.colorModes[state.levels.target].familyLimits;
@@ -939,10 +940,24 @@
     return b;
   }
 
+  // Color apagado con clic derecho: sigue en su sitio, tachado, y otro clic derecho lo enciende.
+  function offSwatch(off) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch off';
+    b.style.background = off.hex;
+    b.dataset.off = off.id;
+    b.title = `${off.id} · ${off.hex.toUpperCase()} · ${t('swatch.off')}`;
+    b.setAttribute('aria-label', b.title);
+    return b;
+  }
+  const familyOrder = (key) => Core.FAMILIES.findIndex(([k]) => k === key);
+  const paletteSwatch = (token, usage) => (token.off ? offSwatch(token) : swatchButton(token, usage));
+
   // Paleta simple: una sola cuadrícula, los neutros por luz y luego los tonos por matiz.
   function sortedTokens() {
     const low = (t) => Core.hslChroma(t.hsl) < 8;
-    return state.palette.recommendedTokens.slice().sort((a, b) =>
+    return [...state.palette.recommendedTokens, ...state.palette.offTokens].sort((a, b) =>
       (low(b) - low(a)) || (low(a) ? a.hsl.l - b.hsl.l : a.hsl.h - b.hsl.h || a.hsl.l - b.hsl.l));
   }
 
@@ -955,8 +970,11 @@
     box.className = state.advancedPalette ? 'families' : 'swatches';
     const rows = new Map([...box.children].filter(row => row.dataset.family).map(row => [row.dataset.family, row]));
     const order = [];
-    if (!state.advancedPalette) order.push(...sortedTokens().map(t => swatchButton(t, usage)));
-    else for (const fam of state.palette.families) {
+    if (!state.advancedPalette) order.push(...sortedTokens().map(t => paletteSwatch(t, usage)));
+    // Una familia con todos sus colores apagados sigue con su fila, para poder encenderlos.
+    else for (const fam of [...state.palette.families, ...[...new Set(state.palette.offTokens.map(o => o.family))]
+      .filter(key => !state.palette.families.some(f => f.key === key)).map(key => ({ key, available: 0, count: 0 }))]
+      .sort((a, b) => familyOrder(a.key) - familyOrder(b.key))) {
       let row = rows.get(fam.key);
       if (!row) {
         row = document.createElement('div');
@@ -964,15 +982,15 @@
         row.dataset.family = fam.key;
         row.innerHTML = '<div class="family-head"><span class="name"></span><output></output><input type="range" min="1" step="1" /></div><div class="swatches"></div>';
       }
-      const tokens = state.palette.recommendedTokens.filter(t => t.family === fam.key).sort((a, b) => a.hsl.l - b.hsl.l);
+      const tokens = [...state.palette.recommendedTokens, ...state.palette.offTokens].filter(t => t.family === fam.key).sort((a, b) => a.hsl.l - b.hsl.l);
       row.querySelector('.name').textContent = t('family.' + fam.key);
-      row.querySelector('output').textContent = String(tokens.length);
+      row.querySelector('output').textContent = String(tokens.filter(t => !t.off).length);
       const slider = row.querySelector('input');
       slider.max = String(fam.available);
       slider.value = String(fam.count);
       slider.hidden = fam.available < 2;
       slider.setAttribute('aria-label', t('family.slider', { family: t('family.' + fam.key) }));
-      row.querySelector('.swatches').replaceChildren(...tokens.map(t => swatchButton(t, usage)));
+      row.querySelector('.swatches').replaceChildren(...tokens.map(t => paletteSwatch(t, usage)));
       order.push(row);
     }
     box.replaceChildren(...order);
@@ -1268,8 +1286,24 @@
     const token = tokenById(id);
     if (!token || state.palette.recommendedTokens.length <= 2) return;
     if (token.source === 'manual') state.palette.manualTokens = state.palette.manualTokens.filter(t => t.id !== id);
-    else state.palette.removedByUser.push(...(token.members || [token]).map(({ id, hex, hsl }) => ({ id, hex, hsl })));
-    state.token = null;
+    else {
+      // El núcleo quita también los colores casi iguales (a menos de 7.5 en HSL): todos se
+      // muestran tachados, y encender cualquiera de ellos enciende el grupo.
+      const members = (token.members || [token]).map(({ id, hex, hsl }) => ({ id, hex, hsl }));
+      state.palette.removedByUser.push(...members);
+      const gone = state.palette.recommendedTokens.filter(t => t.source !== 'manual' &&
+        (t.id === id || members.some(m => Core.hslDistance(t.hsl, m.hsl) < 7.5)));
+      state.palette.offTokens.push(...gone.map(t => ({ id: t.id, hex: t.hex, hsl: t.hsl, family: t.family || Core.colorFamily(t.hex), group: id, members: members.map(m => m.id), off: true })));
+    }
+    if (state.token === id) state.token = null;
+    paletteChanged();
+  }
+
+  function restoreToken(id) {
+    const off = state.palette.offTokens.find(o => o.id === id);
+    if (!off) return;
+    state.palette.offTokens = state.palette.offTokens.filter(o => o.group !== off.group);
+    state.palette.removedByUser = state.palette.removedByUser.filter(r => !off.members.includes(r.id));
     paletteChanged();
   }
 
@@ -1638,6 +1672,13 @@
       state.token = b.dataset.token;
       refreshPalette();
     });
+    $('swatches').addEventListener('contextmenu', (event) => {
+      const b = event.target.closest('[data-token], [data-off]');
+      if (!b) return;
+      event.preventDefault();
+      if (b.dataset.off) restoreToken(b.dataset.off);
+      else removeToken(b.dataset.token);
+    });
     $('swatches').addEventListener('pointerover', (event) => {
       if (event.pointerType !== 'mouse') return;
       const b = event.target.closest('[data-token]');
@@ -1710,7 +1751,7 @@
       $('colorMenu').hidePopover();
       const action = b.dataset.palette;
       if (action === 'remove') removeToken(state.token);
-      else if (action === 'restore') { state.palette.removedByUser = []; paletteChanged(); }
+      else if (action === 'restore') { state.palette.removedByUser = []; state.palette.offTokens = []; paletteChanged(); }
       else if (action === 'import') $('paletteFile').click();
       else if (action === 'export' && state.recon) download(new Blob([paletteHex()], { type: 'text/plain' }), `${state.name}-${t('file.palette')}.hex`);
     });

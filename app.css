@@ -313,6 +313,13 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 }
 .swatch[aria-selected="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
 .swatch.unused { opacity: .45; }
+/* Color apagado: una X roja de esquina a esquina sobre el color atenuado. */
+.swatch.off { position: relative; overflow: hidden; opacity: .6; }
+.swatch.off::before, .swatch.off::after {
+  content: ''; position: absolute; left: -20%; top: calc(50% - 1.5px); width: 140%; height: 3px;
+  background: var(--bad); box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); transform: rotate(45deg);
+}
+.swatch.off::after { transform: rotate(-45deg); }
 .amount { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; color: var(--muted); font-size: 12px; }
 .amount input { flex: 1; accent-color: var(--accent); }
 
