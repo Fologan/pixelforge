@@ -1,7 +1,7 @@
 // Modo sin conexión: guarda los archivos de la app y los sirve desde la caché cuando no
 // hay red. Primero intenta la red para que una versión nueva se vea en cuanto se publica.
-const CACHE = 'pixel-forge-v6';
-const FILES = ['./', 'index.html', 'app.css', 'app.js', 'i18n.js', 'core.js', 'grid.js', 'worker.js'];
+const CACHE = 'pixel-forge-v7';
+const FILES = ['./', 'index.html', 'app.css', 'app.js', 'i18n.js', 'core.js', 'grid.js', 'worker.js', 'favicon.svg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));

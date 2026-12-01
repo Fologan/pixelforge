@@ -395,6 +395,7 @@
     state.transform = identity();
     state.draft = null;
     state.fine = false;
+    lastNote = '';
     state.recon = null;
     state.resultBytes = null;
     resetZoom();
@@ -893,6 +894,7 @@
       : '';
   }
 
+  let lastNote = '';
   function refreshGrid() {
     const cols = state.cols, rows = state.rows;
     if (document.activeElement !== $('colsInput')) $('colsInput').value = cols || '';
@@ -908,6 +910,9 @@
     note.title = state.detectError || '';
     note.classList.toggle('bad', bad);
     note.hidden = !text;
+    // En pantalla ancha el aviso lo da la mascota, una vez por imagen y aviso; en móvil queda en el panel.
+    if (text && text !== lastNote) showTip(text, bad ? 'bad' : 'warn');
+    lastNote = text;
     // Joystick: cada flecha se apaga cuando la rejilla ya está media celda hacia ese lado.
     const { x, y } = state.nudge;
     const can = { '-1,0': x > -1, '1,0': x < 1, '0,-1': y > -1, '0,1': y < 1 };
@@ -1421,9 +1426,10 @@
   }
 
   let tipTimer = 0, tipFrames = 0;
-  function showTip(text) {
+  function showTip(text, tone = '') {
     const tip = $('tip');
     $('tipText').textContent = text;
+    tip.dataset.tone = tone;
     tip.hidden = false;
     tip.classList.remove('in', 'out');
     void tip.offsetWidth; // vuelve a empezar la animación de entrada
