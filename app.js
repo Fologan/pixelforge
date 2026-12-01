@@ -1425,9 +1425,9 @@
     }));
   }
 
-  // La chispa en reposo es gris y quieta; al hablar (o al darle clic) se pinta, salta y la
-  // llama se mece. Un clic repite el último aviso.
-  let tipTimer = 0, tipFrames = 0, lastTip = null;
+  // La chispa en reposo es gris y quieta; al hablar, o mientras su ventana (ayuda, idioma)
+  // está abierta, se pinta, salta y la llama se mece.
+  let tipTimer = 0, tipFrames = 0;
   const talking = () => $('tip').classList.contains('talk') && !$('tip').classList.contains('out');
   function wakeMascot(ms) {
     const tip = $('tip');
@@ -1439,10 +1439,9 @@
     clearInterval(tipFrames);
     tipFrames = setInterval(() => drawMascot(++frame), 180);
     clearTimeout(tipTimer);
-    tipTimer = setTimeout(hideTip, ms);
+    if (ms) tipTimer = setTimeout(hideTip, ms);
   }
   function showTip(text, tone = '') {
-    lastTip = { text, tone };
     $('tipText').textContent = text;
     $('tip').dataset.tone = tone;
     $('tipText').hidden = false;
@@ -1453,8 +1452,10 @@
     clearTimeout(tipTimer);
     tip.classList.add('out');
     tipTimer = setTimeout(() => {
-      tip.classList.remove('talk', 'out');
       $('tipText').hidden = true;
+      tip.classList.remove('out');
+      if ($('about').matches(':popover-open')) return; // sigue pintada mientras su ventana esté abierta
+      tip.classList.remove('talk');
       clearInterval(tipFrames);
       drawMascot(0);
     }, 250);
@@ -1669,10 +1670,8 @@
     }));
     $('nudgeReset').addEventListener('click', () => nudge(-state.nudge.x, -state.nudge.y));
     $('tipText').addEventListener('click', hideTip);
-    $('mascotBtn').addEventListener('click', () => {
-      if (talking()) hideTip();
-      else if (lastTip) showTip(lastTip.text, lastTip.tone);
-      else wakeMascot(1800);
+    $('about').addEventListener('toggle', (event) => {
+      if (event.newState === 'open') { $('tipText').hidden = true; wakeMascot(0); } else hideTip();
     });
     $('gridBtn').addEventListener('click', () => {
       const open = $('gridBtn').getAttribute('aria-expanded') !== 'true';
@@ -1851,7 +1850,7 @@
       exportAs(b.dataset.export);
       $('exportMenu').hidePopover();
     });
-    for (const [popover, button] of [['exportMenu', 'exportBtn'], ['about', 'aboutBtn'], ['colorMenu', 'colorMenuBtn'], ['changelog', 'betaBtn']]) {
+    for (const [popover, button] of [['exportMenu', 'exportBtn'], ['about', 'mascotBtn'], ['colorMenu', 'colorMenuBtn'], ['changelog', 'betaBtn']]) {
       $(popover).addEventListener('toggle', (event) => { if (event.newState === 'open') placePopover($(popover), $(button)); });
     }
     $('changelog').addEventListener('toggle', (event) => { if (event.newState === 'open') loadChangelog(); });

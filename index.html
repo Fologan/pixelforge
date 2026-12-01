@@ -14,7 +14,6 @@
   <svg class="sprite" aria-hidden="true" focusable="false">
     <symbol id="i-open" viewBox="0 0 20 20"><path d="M2.5 5.5h5l1.5 2h8.5v8h-15z M10 9.5v4.5 M7.8 11.7 10 9.5l2.2 2.2"/></symbol>
     <symbol id="i-down" viewBox="0 0 20 20"><path d="M10 3v9.5 M6 8.5l4 4 4-4 M3.5 16.5h13"/></symbol>
-    <symbol id="i-help" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M7.7 7.7a2.4 2.4 0 1 1 3.3 2.2c-.7.3-1 .8-1 1.5v.6 M10 14.4v.1"/></symbol>
     <symbol id="i-inspect" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5"/><path d="M12.2 12.2 17 17"/></symbol>
     <symbol id="i-paint" viewBox="0 0 20 20"><path d="M3.5 16.5l1-4 8.5-8.5 3 3-8.5 8.5z M11.5 5.5l3 3"/></symbol>
     <symbol id="i-erase" viewBox="0 0 20 20"><path d="M8 16.5 3.5 12 11 4.5l5.5 5.5-6.5 6.5z M8 16.5h8.5 M6.5 9l5 5"/></symbol>
@@ -37,8 +36,7 @@
     <button id="openBtn" class="btn primary" type="button" title="Open an image. You can also drag or paste one." data-i18n-title="open.title"><svg class="i"><use href="#i-open" /></svg><span class="label" data-i18n="open">Open</span></button>
     <input id="fileInput" type="file" accept="image/*" hidden />
     <span class="grow"></span>
-    <div id="tip" class="tip" role="status"><p id="tipText" class="tip-bubble" hidden></p><button id="mascotBtn" class="mascot" type="button" aria-label="Show the last message again" title="Show the last message again" data-i18n-title="mascot.title" data-i18n-aria-label="mascot.title"><canvas id="mascot" width="12" height="14" aria-hidden="true"></canvas></button></div>
-    <button id="aboutBtn" class="btn icon ghost" type="button" popovertarget="about" aria-label="About" title="About" data-i18n-title="about" data-i18n-aria-label="about"><svg class="i"><use href="#i-help" /></svg></button>
+    <div id="tip" class="tip" role="status"><p id="tipText" class="tip-bubble" hidden></p><button id="mascotBtn" class="mascot" type="button" popovertarget="about" aria-label="Help, language and more" title="Help, language and more" data-i18n-title="mascot.title" data-i18n-aria-label="mascot.title"><canvas id="mascot" width="12" height="14" role="img" aria-label="Spark, the Pixel Forge mascot" data-i18n-aria-label="mascot.alt"></canvas></button></div>
     <button id="exportBtn" class="btn" type="button" popovertarget="exportMenu" disabled><svg class="i"><use href="#i-down" /></svg><span class="label" data-i18n="export">Export</span></button>
   </header>
 
