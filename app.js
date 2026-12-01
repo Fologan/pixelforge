@@ -770,18 +770,86 @@
     }
   }
 
+  // Celda seleccionada: al elegirla, un contorno que se desvanece; después, cada 6 s, un reflejo
+  // tornasol (como una carta holográfica) cruza la celda en diagonal. No oscurece nada alrededor.
+  // Con movimiento reducido no hay reflejo y el contorno se queda.
+  const SEL = { outline: 900, delay: 700, every: 6000, sweep: 700 };
+  const HOLO = ['#ff7ad9', '#c58bff', '#6ef3ff', '#9dffcf', '#fff3a0', '#ff7ad9'];
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let selStart = 0, selFrame = 0, selTimer = 0;
+  const ease = (k) => 1 - (1 - k) ** 3;
+
+  // Fase de la animación: opacidad del contorno (0 a 1) y avance del reflejo (null si no pasa).
+  function selectionPhase(now) {
+    if (reduceMotion.matches) return { outline: 1, sweep: null };
+    const t = now - selStart;
+    const outline = t < SEL.outline * 0.35 ? 1 : Math.max(0, 1 - ease((t - SEL.outline * 0.35) / (SEL.outline * 0.65)));
+    const s = t - SEL.outline - SEL.delay;
+    const k = s >= 0 ? s % SEL.every : -1;
+    return { outline, sweep: k >= 0 && k < SEL.sweep ? k / SEL.sweep : null };
+  }
+
+  // Solo se repinta mientras algo se mueve; entre reflejos, un temporizador espera al siguiente.
+  function animateSelection() {
+    cancelAnimationFrame(selFrame);
+    clearTimeout(selTimer);
+    if (!state.selected || reduceMotion.matches) return;
+    const now = performance.now(), ph = selectionPhase(now);
+    if (ph.outline > 0 || ph.sweep !== null) {
+      selFrame = requestAnimationFrame(() => { render(); animateSelection(); });
+      return;
+    }
+    const s = now - selStart - SEL.outline - SEL.delay;
+    const wait = s < 0 ? -s : SEL.every - (s % SEL.every);
+    selTimer = setTimeout(() => { render(); animateSelection(); }, wait);
+  }
+
   function drawSelection(W, H, cols, rows) {
     if (!state.selected || !state.recon) return;
     const [row, col] = state.selected.split(',').map(Number);
     const [x, y, w, h] = cellRect(row, col, W, H, cols, rows);
-    const lw = Math.max(2, Math.round(W / cols / 10));
+    const ph = selectionPhase(performance.now());
     ctx.save();
-    ctx.lineWidth = lw + 2;
-    ctx.strokeStyle = 'rgba(15, 16, 18, .9)';
-    ctx.strokeRect(x - lw / 2, y - lw / 2, w + lw, h + lw);
-    ctx.lineWidth = lw;
-    ctx.strokeStyle = '#7aa2ff';
-    ctx.strokeRect(x - lw / 2, y - lw / 2, w + lw, h + lw);
+    if (ph.sweep !== null) {
+      // Con celdas diminutas el reflejo se pinta en un mínimo de 8 px para que se alcance a ver.
+      const min = 8 * (window.devicePixelRatio || 1);
+      const rw = Math.max(w, min), rh = Math.max(h, min), rx = x - (rw - w) / 2, ry = y - (rh - h) / 2;
+      ctx.beginPath();
+      ctx.rect(rx, ry, rw, rh);
+      ctx.clip();
+      // Una franja diagonal que entra por la esquina de arriba a la izquierda y sale por la de abajo.
+      const k = ph.sweep < 0.5 ? 4 * ph.sweep ** 3 : 1 - (2 - 2 * ph.sweep) ** 3 / 2;
+      const d = rw + rh, c = -0.6 * d + k * 1.7 * d;
+      const g = ctx.createLinearGradient(rx + c - d * 0.55, ry + c - d * 0.55, rx + c + d * 0.55, ry + c + d * 0.55);
+      HOLO.forEach((color, i) => g.addColorStop(0.15 + i * 0.14, color));
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      const fade = Math.sin(Math.PI * ph.sweep);
+      ctx.globalAlpha = 0.6 * fade;
+      ctx.fillStyle = g;
+      ctx.fillRect(rx, ry, rw, rh);
+      // El destello: una línea blanca fina en el centro de la franja.
+      const s = ctx.createLinearGradient(rx + c - d * 0.08, ry + c - d * 0.08, rx + c + d * 0.08, ry + c + d * 0.08);
+      s.addColorStop(0, 'rgba(255,255,255,0)');
+      s.addColorStop(0.5, 'rgba(255,255,255,.95)');
+      s.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = s;
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.restore();
+      ctx.save();
+    }
+    if (ph.outline > 0) {
+      const lw = Math.max(2, Math.round(W / cols / 10));
+      ctx.globalAlpha = ph.outline;
+      ctx.lineWidth = lw + 2;
+      ctx.strokeStyle = 'rgba(15, 16, 18, .9)';
+      ctx.strokeRect(x - lw / 2, y - lw / 2, w + lw, h + lw);
+      ctx.lineWidth = lw;
+      ctx.strokeStyle = '#7aa2ff';
+      ctx.strokeRect(x - lw / 2, y - lw / 2, w + lw, h + lw);
+    }
     ctx.restore();
   }
 
@@ -862,8 +930,10 @@
     const { row, col } = cellFromEvent(event);
     const key = keyOf(row, col);
     state.selected = state.selected === key ? null : key;
+    selStart = performance.now();
     refreshCell();
     render();
+    animateSelection();
   }
 
   // ---- Panel ----
