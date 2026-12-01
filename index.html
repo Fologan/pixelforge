@@ -26,7 +26,8 @@
     <symbol id="i-more" viewBox="0 0 20 20"><path d="M4.5 10h.1 M10 10h.1 M15.5 10h.1"/></symbol>
     <symbol id="i-close" viewBox="0 0 20 20"><path d="M5 5l10 10 M15 5 5 15"/></symbol>
     <symbol id="i-link" viewBox="0 0 20 20"><path d="M8 12l4-4 M9 5.5l1.5-1.5a3 3 0 0 1 4.5 4.5L13.5 10 M11 14.5 9.5 16A3 3 0 0 1 5 11.5L6.5 10"/></symbol>
-    <symbol id="i-play" viewBox="0 0 20 20"><path d="M6 4.5v11l9-5.5z"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 20 20"><path d="M6 12.5l4-4 4 4"/></symbol>
+    <symbol id="i-play"viewBox="0 0 20 20"><path d="M6 4.5v11l9-5.5z"/></symbol>
     <symbol id="i-rotate" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 1.8-4.3 M3.8 3v3.5h3.5"/></symbol>
   </svg>
 
@@ -34,7 +35,6 @@
     <h1 class="brand"><a class="home" href="./" title="Start over: discards the current image and edits" data-i18n-title="home"><canvas id="wordmark" width="64" height="8" aria-hidden="true"></canvas><span class="sr-only">Pixel Forge</span></a><button id="betaBtn" class="beta" type="button" popovertarget="changelog" title="Version and change history" data-i18n-title="log.button">Beta</button></h1>
     <button id="openBtn" class="btn primary" type="button" title="Open an image. You can also drag or paste one." data-i18n-title="open.title"><svg class="i"><use href="#i-open" /></svg><span class="label" data-i18n="open">Open</span></button>
     <input id="fileInput" type="file" accept="image/*" hidden />
-    <p id="status" class="status" role="status" aria-live="polite"></p>
     <span class="grow"></span>
     <button id="aboutBtn" class="btn icon ghost" type="button" popovertarget="about" aria-label="About" title="About" data-i18n-title="about" data-i18n-aria-label="about"><svg class="i"><use href="#i-help" /></svg></button>
     <button id="exportBtn" class="btn" type="button" popovertarget="exportMenu" disabled><svg class="i"><use href="#i-down" /></svg><span class="label" data-i18n="export">Export</span></button>
@@ -89,19 +89,21 @@
 
   <main class="work">
     <section class="stage" aria-label="Canvas" data-i18n-aria-label="stage">
-      <div class="stage-bar needs-result">
-        <div id="viewSeg" class="seg" role="radiogroup" aria-label="View" data-i18n-aria-label="view">
+      <div class="stage-bar needs-image">
+        <div id="viewSeg" class="seg needs-result" role="radiogroup" aria-label="View" data-i18n-aria-label="view">
           <button type="button" role="radio" data-view="result" aria-checked="true" data-i18n="view.result">Result</button>
           <button type="button" role="radio" data-view="source" aria-checked="false" data-i18n="view.source">Original</button>
           <button type="button" role="radio" data-view="confidence" aria-checked="false" data-i18n="view.confidence">Confidence</button>
         </div>
-        <button id="compareBtn" class="btn ghost" type="button" aria-pressed="false" title="Compare original and result" data-i18n-title="compare.title"><svg class="i"><use href="#i-compare" /></svg><span class="label" data-i18n="compare">Compare</span></button>
+        <button id="compareBtn" class="btn ghost needs-result" type="button" aria-pressed="false" title="Compare original and result" data-i18n-title="compare.title"><svg class="i"><use href="#i-compare" /></svg><span class="label" data-i18n="compare">Compare</span></button>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
       </div>
 
       <div id="viewport" class="viewport">
         <div id="empty" class="empty">
           <svg class="i big"><use href="#i-open" /></svg>
           <p data-i18n="empty.prompt">Drop, paste or open an image</p>
+          <p id="emptyNote" class="note bad" role="alert" hidden></p>
           <div class="row">
             <button id="emptyOpen" class="btn primary" type="button" data-i18n="open">Open</button>
             <button class="btn" type="button" data-demo="space" data-i18n="empty.demoSpace">Space demo</button>
@@ -159,6 +161,19 @@
           <button id="ratioLock" class="btn icon ghost" type="button" aria-pressed="true" aria-label="Keep ratio" title="Keep ratio" data-i18n-title="grid.lock" data-i18n-aria-label="grid.lock"><svg class="i"><use href="#i-link" /></svg></button>
           <input id="rowsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Rows" title="Rows" data-i18n-title="grid.rows" data-i18n-aria-label="grid.rows" />
           <button id="detectBtn" class="btn" type="button" title="Detect the grid again" data-i18n-title="grid.detect.title"><svg class="i"><use href="#i-detect" /></svg><span class="label" data-i18n="grid.detect">Detect</span></button>
+        </div>
+        <div class="nudge" title="If the cells fall on the edges, move the grid half a cell" data-i18n-title="grid.nudge.title">
+          <div class="pad" role="group" aria-label="Move the grid half a cell" data-i18n-aria-label="grid.nudge.aria">
+            <button type="button" class="up" data-nudge="0,-1" aria-label="Half a cell up" data-i18n-aria-label="grid.nudge.upAria"><svg class="i"><use href="#i-chev" /></svg></button>
+            <button type="button" class="left" data-nudge="-1,0" aria-label="Half a cell left" data-i18n-aria-label="grid.nudge.leftAria"><svg class="i"><use href="#i-chev" /></svg></button>
+            <button id="nudgeReset" type="button" class="center" aria-label="Back to the detected position" title="Back to the detected position" data-i18n-aria-label="grid.nudge.reset" data-i18n-title="grid.nudge.reset"><i></i></button>
+            <button type="button" class="right" data-nudge="1,0" aria-label="Half a cell right" data-i18n-aria-label="grid.nudge.rightAria"><svg class="i"><use href="#i-chev" /></svg></button>
+            <button type="button" class="down" data-nudge="0,1" aria-label="Half a cell down" data-i18n-aria-label="grid.nudge.downAria"><svg class="i"><use href="#i-chev" /></svg></button>
+          </div>
+          <div class="nudge-text">
+            <span data-i18n="grid.nudge">Nudge ½ cell</span>
+            <output id="nudgeOut"></output>
+          </div>
         </div>
         <p id="gridNote" class="note" hidden></p>
       </section>

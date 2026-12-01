@@ -58,6 +58,8 @@
     draft: null,
     auto: true,
     detection: null,
+    // Empujón de la rejilla en medias celdas (-1, 0 o 1 por eje); se vuelve a 0 al detectar.
+    nudge: { x: 0, y: 0 },
     detectError: null,
     reconError: null,
     // Peso del archivo que se abrió y del PNG nativo del resultado, para el antes y después.
@@ -148,10 +150,15 @@
     const image = state.source;
     const request = { image: { data: image.data, width: image.width, height: image.height } };
     if (detect) {
+      state.nudge = { x: 0, y: 0 };
       request.fallback = fallbackGrid();
     } else {
       const d = state.detection;
-      Object.assign(request, { cols: state.cols, rows: state.rows, cutsX: d && d.cutsX, cutsY: d && d.cutsY });
+      Object.assign(request, {
+        cols: state.cols, rows: state.rows,
+        cutsX: nudgedCuts(state.cols, image.width, d && d.cutsX, state.nudge.x),
+        cutsY: nudgedCuts(state.rows, image.height, d && d.cutsY, state.nudge.y)
+      });
     }
     const id = ++runId;
     setBusy(true);
@@ -184,6 +191,27 @@
     regeneratePalette();
     revote();
     refresh();
+  }
+
+  // Cortes de la rejilla movidos media celda (s = -1 o 1). Los bordes de la imagen no se mueven:
+  // la primera o la última celda absorbe la media celda que sobra o que falta.
+  function nudgedCuts(n, limit, cuts, s) {
+    const valid = cuts && cuts.length === n + 1;
+    if (!s) return valid ? cuts : null;
+    const base = valid ? cuts : Array.from({ length: n + 1 }, (_, k) => k * limit / n);
+    const half = s * limit / n / 2;
+    const out = base.map((v, k) => (k === 0 ? 0 : k === n ? limit : Math.round(v + half)));
+    for (let k = 1; k <= n; k++) out[k] = Math.max(out[k], out[k - 1] + 1);
+    for (let k = n - 1; k >= 1; k--) out[k] = Math.min(out[k], out[k + 1] - 1);
+    return out;
+  }
+
+  function nudge(dx, dy) {
+    if (!state.source || state.busy) return;
+    const x = Math.max(-1, Math.min(1, state.nudge.x + dx)), y = Math.max(-1, Math.min(1, state.nudge.y + dy));
+    if (x === state.nudge.x && y === state.nudge.y) return;
+    state.nudge = { x, y };
+    processSource(false);
   }
 
   function fallbackGrid() {
@@ -245,12 +273,13 @@
     const num = (v) => v.toLocaleString(locale(), { maximumFractionDigits: 1 });
     return n < 1024 ? n + ' B' : n < 1048576 ? num(n / 1024) + ' KB' : num(n / 1048576) + ' MB';
   }
-  // «2,6 MB → 4,1 KB (−99,8 %)», o nada mientras falte alguno de los dos pesos.
+  // «4,1 KB (−99,8 %)»: el peso del PNG y cuánto baja frente al archivo abierto, o nada
+  // mientras falte alguno de los dos pesos.
   function sizeText() {
     const { sourceBytes: a, resultBytes: b } = state;
     if (!a || !b) return '';
     const change = new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(b / a - 1);
-    return `${formatBytes(a)} → ${formatBytes(b)} (${change})`;
+    return `${formatBytes(b)} (${change})`;
   }
 
   async function loadDemo(name) {
@@ -812,6 +841,10 @@
 
   function showStatus(html) {
     $('status').innerHTML = html;
+    // Sin imagen la barra de la imagen no se ve: un error de lectura sale en la pantalla de inicio.
+    const empty = !state.source && /class="bad"/.test(html);
+    $('emptyNote').innerHTML = empty ? html : '';
+    $('emptyNote').hidden = !empty;
   }
 
   function refreshStatus() {
@@ -823,8 +856,7 @@
       ? `<span class="${state.detection.confidence < 0.5 ? 'warn' : ''}">${confidenceWord(state.detection.confidence)}</span>`
       : escapeHtml(t('status.manual'));
     const used = tokenUsage().size;
-    const size = sizeText();
-    showStatus(`<b>${cols} × ${rows}</b> · ${how} · ${escapeHtml(t(used === 1 ? 'status.colors.one' : 'status.colors.other', { n: used }))}${size ? ' · ' + escapeHtml(size) : ''}`);
+    showStatus(`<b>${cols} × ${rows}</b> · ${how} · ${escapeHtml(t(used === 1 ? 'status.colors.one' : 'status.colors.other', { n: used }))}`);
     $('status').title = state.detection
       ? t('status.detected', { cols: state.detection.cols, rows: state.detection.rows, stepX: state.detection.stepX.toFixed(2), stepY: state.detection.stepY.toFixed(2), confidence: state.detection.confidence.toFixed(2) })
       : '';
@@ -846,6 +878,13 @@
     note.title = state.detectError || '';
     note.classList.toggle('bad', bad);
     note.hidden = !text;
+    // Joystick: cada flecha se apaga cuando la rejilla ya está media celda hacia ese lado.
+    const { x, y } = state.nudge;
+    const can = { '-1,0': x > -1, '1,0': x < 1, '0,-1': y > -1, '0,1': y < 1 };
+    document.querySelectorAll('[data-nudge]').forEach(b => { b.disabled = state.busy || !state.recon || !can[b.dataset.nudge]; });
+    $('nudgeReset').disabled = state.busy || (!x && !y);
+    const half = (v, neg, pos) => (v ? t(v < 0 ? neg : pos) : '');
+    $('nudgeOut').textContent = x || y ? [half(x, 'grid.nudge.left', 'grid.nudge.right'), half(y, 'grid.nudge.up', 'grid.nudge.down')].filter(Boolean).join(' · ') : t('grid.nudge.none');
   }
 
   const hslText = (hsl) => `H ${Math.round(hsl.h)} · S ${Math.round(hsl.s)} · L ${Math.round(hsl.l)}`;
@@ -1041,7 +1080,9 @@
     const ready = Boolean(state.recon) && !state.busy;
     document.body.classList.toggle('no-result', !state.recon);
     $('exportBtn').disabled = !ready;
-    $('exportSize').textContent = state.recon ? `${state.recon.cols} × ${state.recon.rows}` : '';
+    // El PNG nativo: su tamaño, su peso y cuánto baja frente al archivo abierto.
+    const size = sizeText();
+    $('exportSize').textContent = state.recon ? `${state.recon.cols} × ${state.recon.rows}${size ? ' · ' + size : ''}` : '';
     document.querySelectorAll('#viewSeg [data-view]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.view === state.view)));
     document.querySelectorAll('#toolSeg [data-tool]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.tool === state.tool)));
     document.querySelectorAll('#brushSeg [data-brush]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.brush) === state.brush)));
@@ -1085,6 +1126,7 @@
     state.busy = busy;
     $('busy').hidden = !busy;
     $('detectBtn').disabled = busy;
+    refreshGrid();
     refreshStatus();
     refreshChrome();
   }
@@ -1483,6 +1525,11 @@
       b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
     });
     $('detectBtn').addEventListener('click', () => { if (state.source) processSource(true); });
+    document.querySelectorAll('[data-nudge]').forEach(b => b.addEventListener('click', () => {
+      const [dx, dy] = b.dataset.nudge.split(',').map(Number);
+      nudge(dx, dy);
+    }));
+    $('nudgeReset').addEventListener('click', () => nudge(-state.nudge.x, -state.nudge.y));
 
     $('swatches').addEventListener('click', (event) => {
       const b = event.target.closest('[data-token]');

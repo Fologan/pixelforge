@@ -77,7 +77,7 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 .home { display: flex; border-radius: 2px; }
 #wordmark { width: 128px; height: 16px; image-rendering: pixelated; }
 .grow { flex: 1; }
-.status { margin: 0; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status { margin: 0 0 0 auto; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status b { color: var(--text); font-weight: 600; }
 .status .warn { color: var(--warn); }
 .status .bad { color: var(--bad); }
@@ -241,6 +241,28 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
   background: var(--well); text-align: center;
 }
 .grid-row .btn:last-child { margin-left: auto; }
+/* Joystick de media celda: cruz de 3 × 3 con el punto de volver en el centro. */
+.nudge { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.pad { display: grid; grid-template-columns: repeat(3, 28px); grid-template-rows: repeat(3, 28px); gap: 2px; flex: none; }
+.pad button {
+  display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--well); color: var(--text); cursor: pointer;
+}
+.pad button:hover:not(:disabled) { background: var(--hover); }
+.pad button:disabled { color: var(--muted); opacity: .4; cursor: default; }
+.pad button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pad .i { width: 16px; height: 16px; }
+.pad .up { grid-area: 1 / 2; }
+.pad .left { grid-area: 2 / 1; }
+.pad .left .i { transform: rotate(-90deg); }
+.pad .center { grid-area: 2 / 2; border-radius: 50%; }
+.pad .center i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pad .right { grid-area: 2 / 3; }
+.pad .right .i { transform: rotate(90deg); }
+.pad .down { grid-area: 3 / 2; }
+.pad .down .i { transform: rotate(180deg); }
+.nudge-text { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted); }
+.nudge-text output { color: var(--text); }
 .note { margin: 8px 0 0; font-size: 12.5px; color: var(--warn); }
 .note.bad { color: var(--bad); }
 
@@ -353,6 +375,7 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
   .toggles label { min-height: 44px; }
   .weights input { min-height: 44px; }
   .fold > summary { min-height: 44px; }
+  .pad { grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); }
 }
 
 @media (max-width: 760px) {
@@ -360,7 +383,7 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
   .bar .label { display: none; }
   .bar .btn { width: var(--tap); padding: 0; }
   #wordmark { width: 96px; height: 12px; }
-  .status { order: 10; flex-basis: 100%; padding: 0 0 6px; font-size: 13px; }
+  .status { font-size: 12px; }
   .sec { scroll-margin-top: 96px; }
   .work { grid-template-columns: minmax(0, 1fr); }
   .stage { position: static; height: auto; }
