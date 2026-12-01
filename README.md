@@ -35,7 +35,8 @@ Abre, arrastra o pega una imagen. La app detecta el grid sola, muestra el tamañ
 confianza, y avisa si la confianza es baja; columnas y filas se pueden ajustar a mano. Las
 imágenes de más de 4 MP se reducen por un factor entero antes de procesarlas. La detección y
 la reconstrucción corren en un Web Worker (`worker.js`). Servida por http(s), la app se guarda
-para usarse sin conexión (`sw.js`).
+para usarse sin conexión (`sw.js`). El botón «Beta» muestra la versión y el historial de
+commits, que se lee de la API de GitHub solo al abrirlo.
 
 Sobre el resultado: inspeccionar una celda (su color, su token y el voto por capas), pintar,
 proteger (la celda conserva su color y sale del voto), borrar retoques y encuadrar (mover,

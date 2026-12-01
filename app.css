@@ -72,7 +72,8 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
   background: var(--surface); border-bottom: 1px solid var(--line);
 }
 .brand { margin: 0 8px 0 0; line-height: 0; display: flex; align-items: center; gap: 8px; }
-.beta { border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; color: var(--muted); font-size: 11px; font-weight: 500; line-height: 1.2; }
+.beta { border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; color: var(--muted); font-size: 11px; font-weight: 500; line-height: 1.2; background: transparent; cursor: pointer; }
+.beta:hover { color: var(--text); border-color: var(--muted); }
 #wordmark { width: 128px; height: 16px; image-rendering: pixelated; }
 .grow { flex: 1; }
 .status { margin: 0; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -104,6 +105,13 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 .sheet .help { color: var(--muted); }
 .sheet .help b { color: var(--text); font-weight: 600; }
 .credit { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+.log { width: min(440px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow: auto; }
+.log-version { margin: 0 0 12px; color: var(--muted); font-size: 12px; font-family: var(--mono); }
+.log-list { margin: 0; padding: 0; list-style: none; }
+.log-list > li { padding: 8px 0; border-top: 1px solid var(--line); }
+.log-list .when { display: block; color: var(--muted); font-size: 11px; font-family: var(--mono); }
+.log-list .title { display: block; margin-top: 2px; }
+.log-list p { margin: 4px 0 0; color: var(--muted); font-size: 12px; white-space: pre-line; }
 
 /* Área de trabajo */
 .work { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }

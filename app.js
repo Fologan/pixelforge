@@ -1107,6 +1107,33 @@
     popover.style.top = Math.min(r.bottom + 6, window.innerHeight - popover.offsetHeight - 8) + 'px';
   }
 
+  // ---- Versión e historial: los commits de main se leen de GitHub al abrir la ventana ----
+  const REPO_API = 'https://api.github.com/repos/Fologan/pixelforge/commits?sha=main';
+  let changelogLoaded = false;
+  async function loadChangelog() {
+    if (changelogLoaded) return;
+    $('logVersion').textContent = 'Cargando el historial…';
+    try {
+      // Con un commit por página, el número de la última página es el total de commits.
+      const [first, list] = await Promise.all([fetch(REPO_API + '&per_page=1'), fetch(REPO_API + '&per_page=100')]);
+      if (!first.ok || !list.ok) throw new Error(String(list.status));
+      const last = /[?&]page=(\d+)>; rel="last"/.exec(first.headers.get('link') || '');
+      const commits = await list.json();
+      const total = last ? Number(last[1]) : commits.length;
+      const date = (c) => new Date(c.commit.committer.date).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
+      $('logVersion').textContent = `Build ${total} · ${commits[0].sha.slice(0, 7)} · ${date(commits[0])}`;
+      $('logList').innerHTML = commits.map((c, i) => {
+        const [title, ...rest] = c.commit.message.split('\n');
+        const body = rest.filter(line => !/^Co-Authored-By:/i.test(line)).join('\n').trim()
+          .replace(/([^\n])\n(?!\n|- )\s*/g, '$1 '); // une las líneas cortadas a 72 columnas
+        return `<li><span class="when">#${total - i} · ${c.sha.slice(0, 7)} · ${date(c)}</span><span class="title">${escapeHtml(title)}</span>${body ? `<p>${escapeHtml(body)}</p>` : ''}</li>`;
+      }).join('');
+      changelogLoaded = true;
+    } catch {
+      $('logVersion').textContent = navigator.onLine ? 'No se pudo leer el historial de GitHub. Prueba más tarde.' : 'Sin conexión: el historial se lee de GitHub.';
+    }
+  }
+
   // ---- Wordmark de 64 × 8 con una fuente de 5 × 7 ----
   function drawWordmark() {
     const glyphs = {
@@ -1448,9 +1475,10 @@
       exportAs(b.dataset.export);
       $('exportMenu').hidePopover();
     });
-    for (const [popover, button] of [['exportMenu', 'exportBtn'], ['about', 'aboutBtn'], ['colorMenu', 'colorMenuBtn']]) {
+    for (const [popover, button] of [['exportMenu', 'exportBtn'], ['about', 'aboutBtn'], ['colorMenu', 'colorMenuBtn'], ['changelog', 'betaBtn']]) {
       $(popover).addEventListener('toggle', (event) => { if (event.newState === 'open') placePopover($(popover), $(button)); });
     }
+    $('changelog').addEventListener('toggle', (event) => { if (event.newState === 'open') loadChangelog(); });
 
     new ResizeObserver(() => layout()).observe($('viewport'));
   }

@@ -31,7 +31,7 @@
   </svg>
 
   <header class="bar">
-    <h1 class="brand"><canvas id="wordmark" width="64" height="8" aria-hidden="true"></canvas><span class="sr-only">Pixel Forge</span><span class="beta">Beta</span></h1>
+    <h1 class="brand"><canvas id="wordmark" width="64" height="8" aria-hidden="true"></canvas><span class="sr-only">Pixel Forge</span><button id="betaBtn" class="beta" type="button" popovertarget="changelog" title="Versión e historial de cambios">Beta</button></h1>
     <button id="openBtn" class="btn primary" type="button" title="Abrir una imagen. También puedes arrastrarla o pegarla."><svg class="i"><use href="#i-open" /></svg><span class="label">Abrir</span></button>
     <input id="fileInput" type="file" accept="image/*" hidden />
     <p id="status" class="status" role="status" aria-live="polite"></p>
@@ -57,6 +57,12 @@
       <button type="button" class="menu-item" data-export="svg">SVG</button>
       <button type="button" class="menu-item" data-export="json">JSON del modelo</button>
     </details>
+  </div>
+
+  <div id="changelog" class="sheet log" popover>
+    <h2>Pixel Forge beta</h2>
+    <p id="logVersion" class="log-version"></p>
+    <ol id="logList" class="log-list"></ol>
   </div>
 
   <div id="about" class="sheet" popover>
