@@ -60,6 +60,9 @@
     detection: null,
     detectError: null,
     reconError: null,
+    // Peso del archivo que se abrió y del PNG nativo del resultado, para el antes y después.
+    sourceBytes: null,
+    resultBytes: null,
     recon: null,
     palette: { ...Core.DEFAULT_PALETTE, predefinedTokens: [], recommendedTokens: [], manualTokens: [], removedByUser: [], familyLimits: {}, families: [] },
     levels: { ...Core.DEFAULT_LEVELS },
@@ -221,6 +224,44 @@
     });
     if (!state.token) state.token = mostUsedToken();
     layerDirty = true;
+    measureResult();
+  }
+
+  // Peso del PNG de un pixel por celda (el que se exporta), medido poco después del último cambio.
+  let measureTimer = 0;
+  function measureResult() {
+    clearTimeout(measureTimer);
+    measureTimer = setTimeout(() => {
+      if (!state.recon) return;
+      artCanvas(1).toBlob(blob => {
+        if (!blob || !state.recon) return;
+        state.resultBytes = blob.size;
+        refreshStatus();
+        refreshChrome();
+      }, 'image/png');
+    }, 200);
+  }
+  function formatBytes(n) {
+    const num = (v) => v.toLocaleString(locale(), { maximumFractionDigits: 1 });
+    return n < 1024 ? n + ' B' : n < 1048576 ? num(n / 1024) + ' KB' : num(n / 1048576) + ' MB';
+  }
+  // «2,6 MB → 4,1 KB (−99,8 %)», o nada mientras falte alguno de los dos pesos.
+  function sizeText() {
+    const { sourceBytes: a, resultBytes: b } = state;
+    if (!a || !b) return '';
+    const change = new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(b / a - 1);
+    return `${formatBytes(a)} → ${formatBytes(b)} (${change})`;
+  }
+
+  async function loadDemo(name) {
+    showStatus(escapeHtml(t('busy')));
+    try {
+      const response = await fetch(`demo/${name}.png`);
+      if (!response.ok) throw new Error(String(response.status));
+      await loadBlob(await response.blob(), 'demo-' + name);
+    } catch {
+      showStatus(`<span class="bad">${escapeHtml(t('status.readError'))}</span>`);
+    }
   }
 
   const tokenById = (id) => state.palette.recommendedTokens.find(t => t.id === id) || null;
@@ -254,6 +295,7 @@
     c.height = bitmap.height;
     c.getContext('2d').drawImage(bitmap, 0, 0);
     bitmap.close?.();
+    state.sourceBytes = blob.size;
     setImage(c, name || blob.name || t('file.image'));
   }
 
@@ -295,6 +337,7 @@
     state.transform = identity();
     state.draft = null;
     state.recon = null;
+    state.resultBytes = null;
     state.grid = [];
     state.detection = null;
     state.overrides.clear();
@@ -327,54 +370,6 @@
     canvas.width = imageData.width;
     canvas.height = imageData.height;
     canvas.getContext('2d').putImageData(imageData, 0, 0);
-  }
-
-  // Ejemplo: un paisaje de 32 × 24 pixeles ampliado ×10,7 con suavizado, como el pixel art
-  // falso que dejan los reescalados.
-  function sampleImage() {
-    const palette = {
-      '.': '#8fd3ff', s: '#ffd85a', c: '#ffffff', d: '#3d8b5a', g: '#6cc04a', f: '#1f5a32',
-      t: '#6b4426', k: '#2b2235', r: '#c8463b', w: '#e9d7b5', y: '#ffe28a', b: '#7a4a2b', p: '#c9a46b'
-    };
-    const rows = [
-      '................................',
-      '................................',
-      '........................ssss....',
-      '....cccc...............ssssss...',
-      '..cccccccc.............ssssss...',
-      '...cccccc...............ssss....',
-      '................................',
-      '................................',
-      '..........ddd...................',
-      '........ddddddd.....kk......dd..',
-      '.....fffddddddddd.krrrrk..dddddd',
-      '...fffffddddddddkrrrrrrrrkdddddd',
-      '..fffffffddddddkkkkkkkkkkkkddddd',
-      'ddfffffffdddddddkwwwwwwwwkdddddd',
-      'gggfffffggggggggkwyywwyywkgggggg',
-      'gggggtggggggggggkwyywwyywkgggggg',
-      'gggggtggggggggggkwwwbbwwwkgggggg',
-      'ggggtttgggggggggkwwwbbwwwkgggggg',
-      'ggggggggggggggggkkkkbbkkkkgggggg',
-      'ggggggggggggcgggggggppgggggggggg',
-      'gggggggggggggggggggppppggggrgggg',
-      'gggggggggrggggggggpppppggggggggg',
-      'gggggggggggggggggpppppppgggggcgg',
-      'ggggggggggggggggpppppppppggggggg'
-    ];
-    const art = document.createElement('canvas');
-    art.width = rows[0].length;
-    art.height = rows.length;
-    const actx = art.getContext('2d');
-    rows.forEach((line, y) => [...line].forEach((ch, x) => { actx.fillStyle = palette[ch]; actx.fillRect(x, y, 1, 1); }));
-    const out = document.createElement('canvas');
-    out.width = Math.round(art.width * 10.7);
-    out.height = Math.round(art.height * 10.7);
-    const octx = out.getContext('2d');
-    octx.imageSmoothingEnabled = true;
-    octx.imageSmoothingQuality = 'high';
-    octx.drawImage(art, 0, 0, out.width, out.height);
-    return out;
   }
 
   // ---- Encuadre ----
@@ -763,7 +758,8 @@
       ? `<span class="${state.detection.confidence < 0.5 ? 'warn' : ''}">${confidenceWord(state.detection.confidence)}</span>`
       : escapeHtml(t('status.manual'));
     const used = tokenUsage().size;
-    showStatus(`<b>${cols} × ${rows}</b> · ${how} · ${escapeHtml(t(used === 1 ? 'status.colors.one' : 'status.colors.other', { n: used }))}`);
+    const size = sizeText();
+    showStatus(`<b>${cols} × ${rows}</b> · ${how} · ${escapeHtml(t(used === 1 ? 'status.colors.one' : 'status.colors.other', { n: used }))}${size ? ' · ' + escapeHtml(size) : ''}`);
     $('status').title = state.detection
       ? t('status.detected', { cols: state.detection.cols, rows: state.detection.rows, stepX: state.detection.stepX.toFixed(2), stepY: state.detection.stepY.toFixed(2), confidence: state.detection.confidence.toFixed(2) })
       : '';
@@ -992,7 +988,9 @@
     $('splitter').hidden = !comparing;
     $('sideLeft').hidden = !comparing;
     $('sideRight').hidden = !comparing;
-    $('sideRight').textContent = t(state.view === 'confidence' ? 'view.confidence' : 'view.result');
+    const withSize = (label, bytes) => (bytes ? `${label} · ${formatBytes(bytes)}` : label);
+    $('sideLeft').textContent = withSize(t('view.source'), state.sourceBytes);
+    $('sideRight').textContent = state.view === 'confidence' ? t('view.confidence') : withSize(t('view.result'), state.resultBytes);
     $('splitter').style.left = state.split * 100 + '%';
     $('splitter').setAttribute('aria-valuenow', String(Math.round(state.split * 100)));
     view.classList.toggle('draws', BRUSH_TOOLS.has(state.tool));
@@ -1242,7 +1240,7 @@
       event.target.value = '';
       if (file) loadBlob(file, file.name);
     });
-    $('sampleBtn').addEventListener('click', () => setImage(sampleImage(), t('file.sample')));
+    document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => loadDemo(b.dataset.demo)));
 
     let dragDepth = 0;
     const hasFiles = (event) => [...(event.dataTransfer?.types || [])].includes('Files');
@@ -1260,7 +1258,7 @@
     window.addEventListener('paste', (event) => {
       const item = [...(event.clipboardData?.items || [])].find(i => i.type.startsWith('image/'));
       const file = item && item.getAsFile();
-      if (file) loadBlob(file, file.name && file.name !== 'image.png' ? file.name : 'pegada');
+      if (file) loadBlob(file, file.name && file.name !== 'image.png' ? file.name : t('file.pasted'));
     });
 
     $('viewSeg').addEventListener('click', (event) => {

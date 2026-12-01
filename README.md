@@ -31,8 +31,10 @@ Abre `index.html` en un navegador, o sírvelo con cualquier servidor estático:
 python -m http.server 8000
 ```
 
-Abre, arrastra o pega una imagen. La app detecta el grid sola, muestra el tamaño y la
-confianza, y avisa si la confianza es baja; columnas y filas se pueden ajustar a mano. Las
+Abre, arrastra o pega una imagen, o prueba uno de los dos demos (`demo/`, imágenes generadas
+con IA). La app detecta el grid sola, muestra el tamaño, la confianza y cuánto pesa el
+archivo abierto frente al PNG del resultado, y avisa si la confianza es baja; columnas y
+filas se pueden ajustar a mano. Las
 imágenes de más de 4 MP se reducen por un factor entero antes de procesarlas. La detección y
 la reconstrucción corren en un Web Worker (`worker.js`). Servida por http(s), la app se guarda
 para usarse sin conexión (`sw.js`). El botón «Beta» muestra la versión y el historial de

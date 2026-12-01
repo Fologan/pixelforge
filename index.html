@@ -103,13 +103,14 @@
           <p data-i18n="empty.prompt">Drop, paste or open an image</p>
           <div class="row">
             <button id="emptyOpen" class="btn primary" type="button" data-i18n="open">Open</button>
-            <button id="sampleBtn" class="btn" type="button" data-i18n="empty.sample">Try the example</button>
+            <button class="btn" type="button" data-demo="space" data-i18n="empty.demoSpace">Space demo</button>
+            <button class="btn" type="button" data-demo="character" data-i18n="empty.demoCharacter">Character demo</button>
           </div>
         </div>
         <div id="frame" class="frame" hidden>
           <canvas id="view" aria-label="Result"></canvas>
           <div id="splitter" class="splitter" role="slider" tabindex="0" aria-label="Divider between original and result" data-i18n-aria-label="compare.splitter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden><span class="grip"></span></div>
-          <span id="sideLeft" class="side left" hidden data-i18n="view.source">Original</span>
+          <span id="sideLeft" class="side left" hidden>Original</span>
           <span id="sideRight" class="side right" hidden>Result</span>
           <span id="badge" class="badge" hidden></span>
         </div>

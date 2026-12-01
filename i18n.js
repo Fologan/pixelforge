@@ -42,7 +42,8 @@
       'compare.title': 'Comparar original y resultado',
       'compare.splitter': 'Divisor entre original y resultado',
       'empty.prompt': 'Suelta, pega o abre una imagen',
-      'empty.sample': 'Probar con el ejemplo',
+      'empty.demoSpace': 'Demo: espacio',
+      'empty.demoCharacter': 'Demo: personaje',
       'busy': 'Procesando…',
       'drop': 'Suelta la imagen',
       'tools': 'Herramienta',
@@ -178,7 +179,7 @@
       'adv.resetWeights': 'Pesos por defecto',
       'adv.clearEdits': 'Quitar todos los retoques',
       'file.image': 'imagen',
-      'file.sample': 'ejemplo',
+      'file.pasted': 'pegada',
       'file.palette': 'paleta'
     },
     en: {
@@ -216,7 +217,8 @@
       'compare.title': 'Compare original and result',
       'compare.splitter': 'Divider between original and result',
       'empty.prompt': 'Drop, paste or open an image',
-      'empty.sample': 'Try the example',
+      'empty.demoSpace': 'Space demo',
+      'empty.demoCharacter': 'Character demo',
       'busy': 'Processing…',
       'drop': 'Drop the image',
       'tools': 'Tool',
@@ -352,7 +354,7 @@
       'adv.resetWeights': 'Default weights',
       'adv.clearEdits': 'Remove all edits',
       'file.image': 'image',
-      'file.sample': 'sample',
+      'file.pasted': 'pasted',
       'file.palette': 'palette'
     },
     pt: {
@@ -390,7 +392,8 @@
       'compare.title': 'Comparar original e resultado',
       'compare.splitter': 'Divisor entre original e resultado',
       'empty.prompt': 'Solte, cole ou abra uma imagem',
-      'empty.sample': 'Testar com o exemplo',
+      'empty.demoSpace': 'Demo: espaço',
+      'empty.demoCharacter': 'Demo: personagem',
       'busy': 'Processando…',
       'drop': 'Solte a imagem',
       'tools': 'Ferramenta',
@@ -526,7 +529,7 @@
       'adv.resetWeights': 'Pesos padrão',
       'adv.clearEdits': 'Remover todos os retoques',
       'file.image': 'imagem',
-      'file.sample': 'exemplo',
+      'file.pasted': 'colada',
       'file.palette': 'paleta'
     },
     ja: {
@@ -564,7 +567,8 @@
       'compare.title': '元画像と結果を比較',
       'compare.splitter': '元画像と結果の分割バー',
       'empty.prompt': '画像をドロップ、貼り付け、または開く',
-      'empty.sample': 'サンプルを試す',
+      'empty.demoSpace': 'デモ：宇宙',
+      'empty.demoCharacter': 'デモ：キャラクター',
       'busy': '処理中…',
       'drop': '画像をドロップ',
       'tools': 'ツール',
@@ -700,7 +704,7 @@
       'adv.resetWeights': '重みを初期化',
       'adv.clearEdits': 'すべての修正を取り消す',
       'file.image': '画像',
-      'file.sample': 'サンプル',
+      'file.pasted': '貼り付け',
       'file.palette': 'パレット'
     },
     zh: {
@@ -738,7 +742,8 @@
       'compare.title': '对比原图与结果',
       'compare.splitter': '原图与结果之间的分隔条',
       'empty.prompt': '拖入、粘贴或打开图片',
-      'empty.sample': '试用示例',
+      'empty.demoSpace': '示例：太空',
+      'empty.demoCharacter': '示例：角色',
       'busy': '处理中…',
       'drop': '松开以载入图片',
       'tools': '工具',
@@ -874,7 +879,7 @@
       'adv.resetWeights': '默认权重',
       'adv.clearEdits': '移除所有修改',
       'file.image': '图片',
-      'file.sample': '示例',
+      'file.pasted': '粘贴',
       'file.palette': '调色板'
     }
   };
