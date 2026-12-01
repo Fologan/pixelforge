@@ -1463,8 +1463,8 @@ fn analyze_axis(sources: [(&Channels, usize); 3], length: usize, lines: usize, s
 // Elección conjunta de los dos ejes: los pixeles suelen ser cuadrados, así que un par
 // de pasos parecidos suma un premio (gaussiano en log-paso) a las puntuaciones de cada
 // eje. Devuelve los índices elegidos y su probabilidad marginal bajo el softmax de los pares.
-fn joint_pick(cx: &[Candidate], cy: &[Candidate]) -> (usize, usize, f64, f64) {
-    let (beta, width) = (2.0, 0.06);
+fn joint_pick(cx: &[Candidate], cy: &[Candidate], beta: f64) -> (usize, usize, f64, f64) {
+    let width = 0.06;
     let (mut best, mut bi, mut bj) = (f64::NEG_INFINITY, 0, 0);
     let jm: Vec<Vec<f64>> = cx
         .iter()
@@ -1500,6 +1500,10 @@ fn joint_pick(cx: &[Candidate], cy: &[Candidate]) -> (usize, usize, f64, f64) {
     (bi, bj, px[bi] / z, py[bj] / z)
 }
 
+// Por debajo de esta confianza la app avisa «baja»; ahí se exige que las celdas sean cuadradas.
+const LOW_CONFIDENCE: f64 = 0.5;
+const SQUARE_BETA: f64 = 8.0;
+
 pub struct Grid {
     pub cols: usize,
     pub rows: usize,
@@ -1522,10 +1526,27 @@ pub fn detect_grid(rgba: &[u8], width: usize, height: usize) -> Grid {
     let ax = analyze_axis([(&channels, 1), (&channels, 2), (&quantized, 1)], width, height, &sat, true, notched);
     let yq = transpose(&quantized, width, height);
     let ay = analyze_axis([(&y_channels, 1), (&y_channels, 2), (&yq, 1)], height, width, &sat, false, notched);
-    let (bi, bj, prob_x, prob_y) = joint_pick(&ax.candidates, &ay.candidates);
+    let (bi, bj, prob_x, prob_y) = joint_pick(&ax.candidates, &ay.candidates, 2.0);
     let finish = |a: &Axis, luma: &[f32], step: f64| count_axis(&a.features, luma, a.length, a.lines, step);
-    let cx = finish(&ax, &channels[0], ax.candidates[bi].step);
-    let cy = finish(&ay, &y_channels[0], ay.candidates[bj].step);
+    let mut cx = finish(&ax, &channels[0], ax.candidates[bi].step);
+    let mut cy = finish(&ay, &y_channels[0], ay.candidates[bj].step);
+    let confidence = js::round(min(prob_x, prob_y) * 1000.0) / 1000.0;
+    // Con confianza baja y celdas muy distintas entre ejes (lo normal en una imagen sin
+    // rejilla), se repite la elección con un premio fuerte a las celdas cuadradas, y solo
+    // se acepta si las celdas nuevas quedan cuadradas de verdad (igual que grid.js).
+    let skew = |cols: usize, rows: usize| ((width as f64 / cols as f64) / (height as f64 / rows as f64)).ln().abs();
+    let limit = 1.1f64.ln();
+    if confidence < LOW_CONFIDENCE && skew(cx.count, cy.count) > limit {
+        let (si, sj, _, _) = joint_pick(&ax.candidates, &ay.candidates, SQUARE_BETA);
+        if si != bi || sj != bj {
+            let nx = finish(&ax, &channels[0], ax.candidates[si].step);
+            let ny = finish(&ay, &y_channels[0], ay.candidates[sj].step);
+            if skew(nx.count, ny.count) < limit {
+                cx = nx;
+                cy = ny;
+            }
+        }
+    }
     Grid {
         cols: cx.count,
         rows: cy.count,
@@ -1533,6 +1554,6 @@ pub fn detect_grid(rgba: &[u8], width: usize, height: usize) -> Grid {
         step_y: height as f64 / cy.count as f64,
         cuts_x: cx.cuts,
         cuts_y: cy.cuts,
-        confidence: js::round(min(prob_x, prob_y) * 1000.0) / 1000.0,
+        confidence,
     }
 }
