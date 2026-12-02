@@ -56,7 +56,8 @@ lejos de la paleta, para que un tono minoritario (los magentas de una galaxia so
 azul) no desaparezca. El botón «Familias» agrupa la paleta en tiras y agrega los niveles (punto negro y punto blanco, que
 igualan los casi negros y los casi blancos y suben el contraste, sobre la imagen o sobre la
 paleta) y un slider por tira que reduce sus colores fundiendo los más parecidos. Imagen y
-paleta guardan cada una sus ajustes, y la app los recuerda entre visitas. Con clic derecho un
+paleta guardan cada una sus ajustes mientras la pestaña está abierta; al abrir otra imagen
+vuelven a los de fábrica. Con clic derecho un
 color se apaga y queda tachado junto con los casi iguales; otro clic derecho lo enciende.
 
 Antes del voto, el color propio de cada celda se corrige mirando los pixeles de la imagen:

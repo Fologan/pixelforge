@@ -83,6 +83,8 @@
     // Paleta avanzada: niveles y reducción por familia. Apagada, la paleta sale automática y
     // los ajustes se guardan para cuando se vuelva a encender.
     advancedPalette: false,
+    // Líneas de la rejilla sobre el original (botón junto al ojo). En el encuadre siempre se ven.
+    gridLines: true,
     match: null,
     settings: { ...Core.DEFAULT_SETTINGS },
     overrides: new Map(),
@@ -413,9 +415,9 @@
     state.palette.manualTokens = [];
     state.palette.removedByUser = [];
     state.palette.offTokens = [];
-    // Los límites por familia dependen de la imagen: se vacían en los dos modos.
-    Object.values(state.colorModes).forEach(m => { m.familyLimits = {}; });
-    state.palette.familyLimits = state.colorModes[state.levels.target].familyLimits;
+    // Niveles, cantidad de colores y límites por familia dependen de la imagen: vuelven a los
+    // de fábrica en los dos modos.
+    resetColorModes(state.levels.target);
     state.token = null;
     if (state.tool === 'frame') {
       view.removeEventListener('wheel', onWheel);
@@ -703,7 +705,7 @@
       drawMarks(VW, VH, cols, rows);
     } else {
       drawSource(VW, VH);
-      if (state.recon) drawGridLines(VW, VH, cols, rows, true);
+      if (state.recon && state.gridLines) drawGridLines(VW, VH, cols, rows, true);
     }
 
     if (state.compare && state.recon) {
@@ -981,10 +983,6 @@
   }
 
   // ---- Panel ----
-  function confidenceWord(c) {
-    return t(c >= 0.8 ? 'conf.high' : c >= 0.5 ? 'conf.medium' : 'conf.low');
-  }
-
   function showStatus(html) {
     $('status').innerHTML = html;
     // Sin imagen la barra de la imagen no se ve: un error de lectura sale en la pantalla de inicio.
@@ -997,12 +995,15 @@
     if (state.busy) return showStatus(escapeHtml(t('busy')));
     if (!state.source) return showStatus('');
     if (!state.recon) return showStatus(`<span class="bad">${escapeHtml(t('status.noResult'))}</span>`);
-    const { cols, rows } = state.recon;
-    const how = state.auto && state.detection
-      ? `<span class="${state.detection.confidence < 0.5 ? 'warn' : ''}">${confidenceWord(state.detection.confidence)}</span>`
-      : escapeHtml(t('status.manual'));
-    const used = tokenUsage().size, size = sizeText();
-    showStatus(`<b>${cols} × ${rows}</b> · ${how} · ${escapeHtml(t(used === 1 ? 'status.colors.one' : 'status.colors.other', { n: used }))}${size ? ' · ' + escapeHtml(size) : ''}`);
+    // Solo lo que se está viendo: con el ojo tachado, el original; si no, el pixel. Su tamaño en
+    // pixeles y su peso; el pixel, además, cuánto baja frente al original.
+    const { sourceBytes: a, resultBytes: b } = state;
+    const part = (label, w, h, bytes) => `<b>${escapeHtml(t(label))}</b> ${w} × ${h} px${bytes ? ' · ' + formatBytes(bytes) : ''}`;
+    if (state.view === 'source' && !state.compare) showStatus(part('view.source', state.source.width, state.source.height, a));
+    else {
+      const change = a && b ? new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(b / a - 1) : '';
+      showStatus(part('view.pixel', state.recon.cols, state.recon.rows, b) + (change ? ` <span class="good">${change}</span>` : ''));
+    }
     $('status').title = state.detection
       ? t('status.detected', { cols: state.detection.cols, rows: state.detection.rows, stepX: state.detection.stepX.toFixed(2), stepY: state.detection.stepY.toFixed(2), confidence: state.detection.confidence.toFixed(2) })
       : '';
@@ -1134,9 +1135,8 @@
   }
 
   // Cada modo de niveles guarda sus propios ajustes: cambiar de modo no borra los del otro.
-  // Niveles, cantidad y el botón de paleta avanzada se recuerdan entre visitas; los límites
-  // por familia, no (dependen de la imagen).
-  const COLOR_MODES_KEY = 'pixelforge.colores';
+  // Duran lo que dura la pestaña y vuelven a los de fábrica con cada imagen nueva, porque
+  // niveles, cantidad de colores y límites por familia dependen de la imagen.
   const freshColorMode = () => ({ black: Core.DEFAULT_LEVELS.black, white: Core.DEFAULT_LEVELS.white, compression: Core.DEFAULT_PALETTE.compressionAggression, familyLimits: {} });
 
   function stashColorMode() {
@@ -1151,28 +1151,9 @@
     state.palette.familyLimits = m.familyLimits;
   }
 
-  function saveColorModes() {
-    stashColorMode();
-    const plain = (m) => ({ black: m.black, white: m.white, compression: m.compression });
-    try {
-      localStorage.setItem(COLOR_MODES_KEY, JSON.stringify({ advanced: state.advancedPalette, target: state.levels.target, image: plain(state.colorModes.image), palette: plain(state.colorModes.palette) }));
-    } catch { /* sin almacenamiento: los ajustes duran lo que dure la pestaña */ }
-  }
-
-  function loadColorModes() {
+  function resetColorModes(target = 'image') {
     state.colorModes = { image: freshColorMode(), palette: freshColorMode() };
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(COLOR_MODES_KEY)); } catch { /* nada guardado */ }
-    const num = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v) : null;
-    for (const key of ['image', 'palette']) {
-      const s = saved && saved[key];
-      if (!s) continue;
-      const black = num(s.black, 0, 254), white = num(s.white, 1, 255), compression = num(s.compression, 0, 100);
-      if (black !== null && white !== null && black < white) Object.assign(state.colorModes[key], { black, white });
-      if (compression !== null) state.colorModes[key].compression = compression;
-    }
-    state.advancedPalette = Boolean(saved && saved.advanced === true);
-    useColorMode(saved && saved.target === 'palette' ? 'palette' : 'image');
+    useColorMode(target);
   }
 
   function refreshCell() {
@@ -1260,7 +1241,9 @@
     const original = state.view === 'source';
     $('eyeBtn').setAttribute('aria-pressed', String(original));
     $('eyeBtn').querySelector('use').setAttribute('href', original ? '#i-eye-off' : '#i-eye');
-    document.querySelectorAll('#viewSeg [data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === state.view)));
+    $('confBtn').setAttribute('aria-pressed', String(state.view === 'confidence'));
+    $('gridBtn').setAttribute('aria-pressed', String(state.gridLines));
+    $('gridBtn').disabled = !original || state.compare;
     document.querySelectorAll('#toolSeg [data-tool]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.tool === state.tool)));
     document.querySelectorAll('#brushSeg [data-brush]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.brush) === state.brush)));
     document.querySelectorAll('#exportMenu [data-scale]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.scale) === state.exportScale)));
@@ -1274,15 +1257,6 @@
     const withSize = (label, bytes) => (bytes ? `${label} · ${formatBytes(bytes)}` : label);
     $('sideLeft').textContent = withSize(t('view.source'), state.sourceBytes);
     $('sideRight').textContent = state.view === 'confidence' ? t('view.confidence') : withSize(t('view.result'), state.resultBytes);
-    // Recuadro sobre la imagen: qué se está viendo y cuánto pesa; en el pixel, cuánto se ahorra.
-    const tag = $('viewTag');
-    tag.hidden = comparing || !state.recon || state.view === 'confidence';
-    if (!tag.hidden) {
-      const source = state.view === 'source', bytes = source ? state.sourceBytes : state.resultBytes;
-      const saved = !source && state.sourceBytes && state.resultBytes
-        ? new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(state.resultBytes / state.sourceBytes - 1) : '';
-      tag.innerHTML = `<b>${escapeHtml(t(source ? 'view.source' : 'view.pixel'))}</b>${bytes ? ' · ' + formatBytes(bytes) : ''}${saved ? ` · <span class="save">${saved}</span>` : ''}`;
-    }
     $('splitter').style.left = state.split * 100 + '%';
     $('splitter').setAttribute('aria-valuenow', String(Math.round(state.split * 100)));
     view.classList.toggle('draws', BRUSH_TOOLS.has(state.tool));
@@ -1638,18 +1612,29 @@
       if (file) loadBlob(file, file.name && file.name !== 'image.png' ? file.name : t('file.pasted'));
     });
 
-    $('viewSeg').addEventListener('click', (event) => {
-      const b = event.target.closest('#eyeBtn, [data-view]');
-      if (!b) return;
-      const view = b.id === 'eyeBtn' ? 'source' : b.dataset.view;
-      state.view = state.view === view ? 'result' : view;
+    // El ojo (original) y Confianza son vistas sueltas; Comparar es otro modo de vista: al
+    // entrar deja la vista en el pixel, y tocar el ojo o Confianza sale de comparar.
+    const setView = (view) => {
+      state.view = state.view === view && !state.compare ? 'result' : view;
+      state.compare = false;
       layerDirty = true;
+      refreshChrome();
+      refreshStatus();
+      render();
+    };
+    $('eyeBtn').addEventListener('click', () => setView('source'));
+    $('confBtn').addEventListener('click', () => setView('confidence'));
+    $('gridBtn').addEventListener('click', () => {
+      state.gridLines = !state.gridLines;
       refreshChrome();
       render();
     });
     $('compareBtn').addEventListener('click', () => {
       state.compare = !state.compare;
+      if (state.compare) state.view = 'result';
+      layerDirty = true;
       refreshChrome();
+      refreshStatus();
       render();
     });
 
@@ -1869,7 +1854,7 @@
     let amountFrame = 0;
     $('amount').addEventListener('input', (event) => {
       state.palette.compressionAggression = 100 - Number(event.target.value);
-      saveColorModes();
+      stashColorMode();
       cancelAnimationFrame(amountFrame);
       amountFrame = requestAnimationFrame(paletteChanged);
     });
@@ -1886,7 +1871,7 @@
       if (which === 'black') state.levels.black = Math.min(v, state.levels.white - 1);
       else state.levels.white = Math.max(v, state.levels.black + 1);
       refreshLevels();
-      saveColorModes();
+      stashColorMode();
       cancelAnimationFrame(amountFrame);
       amountFrame = requestAnimationFrame(paletteChanged);
     };
@@ -1897,19 +1882,19 @@
       if (!b || b.dataset.target === state.levels.target) return;
       stashColorMode();
       useColorMode(b.dataset.target);
-      saveColorModes();
+      stashColorMode();
       refreshLevels();
       paletteChanged();
     });
     $('paletteAdvancedBtn').addEventListener('click', () => {
       state.advancedPalette = !state.advancedPalette;
-      saveColorModes();
+      stashColorMode();
       refreshLevels();
       paletteChanged();
     });
     $('levelsReset').addEventListener('click', () => {
       Object.assign(state.levels, { black: Core.DEFAULT_LEVELS.black, white: Core.DEFAULT_LEVELS.white });
-      saveColorModes();
+      stashColorMode();
       refreshLevels();
       paletteChanged();
     });
@@ -2047,7 +2032,7 @@
   }
 
   applyLanguage();
-  loadColorModes();
+  resetColorModes();
   drawWordmark();
   drawMascot(0);
   document.querySelectorAll('canvas.chispa').forEach(c => drawMascot(0, c));
