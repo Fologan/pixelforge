@@ -1,0 +1,23 @@
+name: Prompt request
+description: Ask for a change in plain words. No code needed; any language is fine.
+title: "[Prompt request] "
+labels: ["prompt request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe what you want Pixel Forge to do, the way you would tell a person.
+        The request is turned into code by the project's agents.
+  - type: textarea
+    id: request
+    attributes:
+      label: Your idea
+      description: What should Pixel Forge do, and why would it help you?
+      placeholder: I'd like to export the palette as a .gpl file to use it in my editor.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: An image or example (optional)
+      description: You can drag an image here that shows the problem or the result you expect.

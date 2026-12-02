@@ -3,8 +3,42 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Pixel Forge</title>
-  <meta name="description" content="Turns images that imitate pixel art into real pixel art: one pixel per cell and a finite palette. Everything happens in your browser." />
+  <title>Pixel Forge · Turn any image into real pixel art, free in your browser</title>
+  <meta name="description" content="Fix AI pixel art and convert images into real pixel art: Pixel Forge detects the grid, leaves one pixel per cell and reduces the palette. Free, open source, works offline, nothing is uploaded." />
+  <link rel="canonical" href="https://pixel.fologan.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://pixel.fologan.com/" />
+  <meta property="og:title" content="Pixel Forge · Turn any image into real pixel art" />
+  <meta property="og:description" content="Fix AI pixel art: detect the grid, one pixel per cell, a clean palette and tiny PNG files. Free and in your browser." />
+  <meta name="twitter:card" content="summary" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "Pixel Forge",
+        "url": "https://pixel.fologan.com/",
+        "description": "Converts images that imitate pixel art into real pixel art: grid detection, one pixel per cell and a reduced palette, all in the browser.",
+        "applicationCategory": "DesignApplication",
+        "operatingSystem": "Any (web browser)",
+        "browserRequirements": "Requires JavaScript",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "license": "https://opensource.org/licenses/MIT",
+        "codeRepository": "https://github.com/Fologan/pixelforge"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          { "@type": "Question", "name": "Can it fix pixel art made with AI?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. AI draws pixels of different sizes and blends colors; Pixel Forge finds the real grid and leaves one color per cell." } },
+          { "@type": "Question", "name": "Are my images uploaded anywhere?", "acceptedAnswer": { "@type": "Answer", "text": "No. Everything runs inside your browser, even offline. Your image never leaves your device." } },
+          { "@type": "Question", "name": "What does it open and export? How much does it cost?", "acceptedAnswer": { "@type": "Answer", "text": "It opens PNG, JPEG, WebP and GIF, and exports PNG at 1× or scaled up without smoothing. It is free and open source under the MIT license." } }
+        ]
+      }
+    ]
+  }
+  </script>
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#1b1c1f" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -295,6 +329,74 @@
       </details>
     </aside>
   </main>
+
+  <!-- Landing: explica la app al bajar. Chispa narra los pasos y recibe pedidos en lenguaje natural. -->
+  <div class="landing" id="landing">
+    <section class="land-block" aria-labelledby="landTitle">
+      <h2 id="landTitle" class="land-h" data-i18n="land.title">How Spark turns an image into pixel art</h2>
+      <p class="land-lead" data-i18n="land.lead">Pixel Forge fixes fake pixel art: the kind AI makes, the kind that was scaled badly, the kind that went through JPEG. It all happens in your browser, free, without uploading anything.</p>
+      <div class="land-demo">
+        <figure class="land-figure" data-step="0">
+          <img class="src" src="landing/space.webp" width="640" height="640" loading="lazy" alt="Original space scene, smooth with gradients" data-i18n-alt="land.alt.source" />
+          <span class="land-grid" aria-hidden="true"></span>
+          <img class="px" src="landing/space-pixel.png" width="217" height="218" loading="lazy" alt="The same scene as pixel art: 217 × 218 cells and 51 colors" data-i18n-alt="land.alt.pixel" />
+          <figcaption id="landTag" class="land-tag" data-i18n="land.step0.tag">Original · 1254 × 1254 · thousands of colors</figcaption>
+        </figure>
+        <div class="land-side">
+          <div class="land-say">
+            <canvas class="chispa big" width="12" height="14" aria-hidden="true"></canvas>
+            <div class="land-bubble" aria-live="polite">
+              <p id="landSayTitle" class="land-say-title" data-i18n="land.step0.title">First I look at your image</p>
+              <p id="landSayLine" data-i18n="land.step0.line">It looks like pixel art, but every "pixel" is a different size and the edges are blurry.</p>
+            </div>
+          </div>
+          <div id="landSteps" class="land-steps" role="group" aria-label="Conversion steps" data-i18n-aria-label="land.steps">
+            <button type="button" data-step="0" aria-pressed="true" data-i18n="land.step0">Your image</button>
+            <button type="button" data-step="1" aria-pressed="false" data-i18n="land.step1">The grid</button>
+            <button type="button" data-step="2" aria-pressed="false" data-i18n="land.step2">The result</button>
+          </div>
+          <div class="land-palette" role="img" aria-label="Some of the 51 colors in the result" data-i18n-aria-label="land.palette">
+            <span style="background:#01011a"></span><span style="background:#010e52"></span><span style="background:#002f89"></span><span style="background:#0047b2"></span><span style="background:#1548ea"></span><span style="background:#038ff4"></span><span style="background:#06cffc"></span><span style="background:#412eb5"></span><span style="background:#6e219c"></span><span style="background:#a2359b"></span><span style="background:#3b2845"></span><span style="background:#5c485d"></span><span style="background:#941a14"></span><span style="background:#f73902"></span><span style="background:#fb8302"></span><span style="background:#febb0e"></span><span style="background:#fedb2d"></span><span style="background:#fdfdfc"></span>
+          </div>
+          <p class="land-note" data-i18n="land.weight">Original 2.5 MB · result 33 KB, 98.7 % smaller.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="land-block" aria-labelledby="landFaq">
+      <h2 id="landFaq" class="land-h2" data-i18n="land.faq">People asked Spark</h2>
+      <div class="land-chat">
+        <p class="ask" data-i18n="land.q1">Can it fix pixel art made with AI?</p>
+        <div class="reply"><canvas class="chispa" width="12" height="14" aria-hidden="true"></canvas><p data-i18n="land.a1">That's what I was made for. AI draws pixels of different sizes and blends colors; I find the real grid and leave one color per cell.</p></div>
+        <p class="ask" data-i18n="land.q2">Are my images uploaded anywhere?</p>
+        <div class="reply"><canvas class="chispa" width="12" height="14" aria-hidden="true"></canvas><p data-i18n="land.a2">No. I work inside your browser, even offline. Your image never leaves your device.</p></div>
+        <p class="ask" data-i18n="land.q3">What does it open and export? How much does it cost?</p>
+        <div class="reply"><canvas class="chispa" width="12" height="14" aria-hidden="true"></canvas><p data-i18n="land.a3">I open PNG, JPEG, WebP and GIF, and export PNG at 1× or scaled up without smoothing. It's free and open source, MIT license.</p></div>
+      </div>
+    </section>
+
+    <section class="land-block" aria-labelledby="landWish">
+      <div class="land-wish">
+        <div class="land-wish-copy">
+          <h2 id="landWish" class="land-h2" data-i18n="land.wish">Tell Spark what you want</h2>
+          <p data-i18n="land.wish.lead">No code needed. Write the idea the way you'd tell someone and it goes in as a prompt request; Pixel Forge's agents turn it into code.</p>
+        </div>
+        <div class="land-wish-form">
+          <label for="wishText" data-i18n="land.wish.label">Your idea</label>
+          <textarea id="wishText" rows="4" maxlength="2000" placeholder="I'd like to export the palette as a .gpl file to use it in my editor" data-i18n-placeholder="land.wish.placeholder"></textarea>
+          <div class="land-wish-send">
+            <a id="wishSend" class="land-btn" href="https://github.com/Fologan/pixelforge/issues/new?template=prompt-request.yml" target="_blank" rel="noopener" data-i18n="land.wish.send">Send to the forge</a>
+            <span data-i18n="land.wish.note">GitHub opens with your idea already written.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="land-foot">
+      <span data-i18n="land.foot">Pixel Forge (beta) · open source, MIT license</span>
+      <a href="https://github.com/Fologan/pixelforge">github.com/Fologan/pixelforge</a>
+    </footer>
+  </div>
 
   <div id="colorMenu" class="menu" popover>
     <button type="button" class="menu-item" data-palette="remove" data-i18n="palette.remove">Remove selected</button>

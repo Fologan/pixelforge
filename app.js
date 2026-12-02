@@ -21,6 +21,8 @@
     document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
     document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
     document.querySelectorAll('[data-i18n-aria-label]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel)); });
+    document.querySelectorAll('[data-i18n-alt]').forEach(el => { el.alt = t(el.dataset.i18nAlt); });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
     document.querySelectorAll('#brushSeg [data-brush]').forEach(b => { b.title = t('brush.title', { n: b.dataset.brush }); });
   }
 
@@ -1543,8 +1545,8 @@
     '...oooooo...'
   ];
   const MASCOT_COLORS = { o: '#d9480f', f: '#ff8a3d', h: '#ffb347', y: '#ffe58a', e: '#2a1a12', m: '#d9480f' };
-  function drawMascot(frame) {
-    const ctx = $('mascot').getContext('2d');
+  function drawMascot(frame, canvas = $('mascot')) {
+    const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, 12, 14);
     const sway = frame % 4 === 1 ? 1 : frame % 4 === 3 ? -1 : 0, blink = frame % 16 === 15;
     MASCOT.forEach((line, y) => [...line].forEach((c, x) => {
@@ -2019,12 +2021,36 @@
     });
 
     new ResizeObserver(() => layout()).observe($('viewport'));
+
+    // Landing: cada paso cambia la imagen y lo que dice Chispa; el pedido abre una issue de
+    // GitHub con la plantilla de prompt request y la idea ya escrita.
+    $('landSteps').addEventListener('click', (event) => {
+      const b = event.target.closest('[data-step]');
+      if (!b) return;
+      const n = b.dataset.step;
+      document.querySelector('.land-figure').dataset.step = n;
+      $('landSteps').querySelectorAll('[data-step]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      for (const [id, part] of [['landTag', 'tag'], ['landSayTitle', 'title'], ['landSayLine', 'line']]) {
+        $(id).dataset.i18n = `land.step${n}.${part}`;
+        $(id).textContent = t($(id).dataset.i18n);
+      }
+    });
+    $('wishText').addEventListener('input', () => {
+      const idea = $('wishText').value.trim();
+      const url = new URL('https://github.com/Fologan/pixelforge/issues/new?template=prompt-request.yml');
+      if (idea) {
+        url.searchParams.set('title', idea.length > 70 ? idea.slice(0, 69) + '…' : idea);
+        url.searchParams.set('request', idea);
+      }
+      $('wishSend').href = url.href;
+    });
   }
 
   applyLanguage();
   loadColorModes();
   drawWordmark();
   drawMascot(0);
+  document.querySelectorAll('canvas.chispa').forEach(c => drawMascot(0, c));
   // Las franjas de la leyenda usan los mismos colores que la vista de confianza (cuartos de 0 a 100).
   document.querySelectorAll('#confLegend [data-band]').forEach((b) => {
     const css = (c) => { const { r, g, b: bl } = heat(c); return `rgb(${r},${g},${bl})`; };
