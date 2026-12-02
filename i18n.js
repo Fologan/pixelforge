@@ -8,6 +8,8 @@
 
   const STRINGS = {
     es: {
+      'seo.title': 'Pixel Forge · Convierte cualquier imagen en pixel art real, gratis en tu navegador',
+      'seo.description': 'Arregla el pixel art hecho con IA y convierte imágenes en pixel art real: Pixel Forge detecta la rejilla, deja un pixel por celda y reduce la paleta. Gratis, de código abierto, funciona sin conexión y no sube nada.',
       'home': 'Empezar de nuevo: descarta la imagen y los retoques',
       'open': 'Abrir',
       'open.title': 'Abrir una imagen. También puedes arrastrarla o pegarla.',
@@ -37,7 +39,6 @@
       'log.error': 'No se pudo leer el historial de GitHub. Prueba más tarde.',
       'log.offline': 'Sin conexión: el historial se lee de GitHub.',
       'stage': 'Lienzo',
-      'view': 'Vista',
       'view.result': 'Resultado',
       'view.source': 'Original',
       'view.eye': 'Ver el original',
@@ -235,6 +236,8 @@
       'land.foot': 'Pixel Forge (beta) · código abierto, licencia MIT'
     },
     en: {
+      'seo.title': 'Pixel Forge · Turn any image into real pixel art, free in your browser',
+      'seo.description': 'Fix AI pixel art and convert images into real pixel art: Pixel Forge detects the grid, leaves one pixel per cell and reduces the palette. Free, open source, works offline, nothing is uploaded.',
       'home': 'Start over: discards the current image and edits',
       'open': 'Open',
       'open.title': 'Open an image. You can also drag or paste one.',
@@ -264,7 +267,6 @@
       'log.error': 'Could not read the history from GitHub. Try again later.',
       'log.offline': 'Offline: the history is read from GitHub.',
       'stage': 'Canvas',
-      'view': 'View',
       'view.result': 'Result',
       'view.source': 'Original',
       'view.eye': 'Show the original',
@@ -462,6 +464,8 @@
       'land.foot': 'Pixel Forge (beta) · open source, MIT license'
     },
     pt: {
+      'seo.title': 'Pixel Forge · Transforme qualquer imagem em pixel art de verdade, grátis no navegador',
+      'seo.description': 'Conserte pixel art feito com IA e transforme imagens em pixel art de verdade: o Pixel Forge detecta o grid, deixa um pixel por célula e reduz a paleta. Grátis, de código aberto, funciona sem conexão e não envia nada.',
       'home': 'Começar de novo: descarta a imagem e os retoques',
       'open': 'Abrir',
       'open.title': 'Abrir uma imagem. Você também pode arrastá-la ou colá-la.',
@@ -491,7 +495,6 @@
       'log.error': 'Não foi possível ler o histórico do GitHub. Tente mais tarde.',
       'log.offline': 'Sem conexão: o histórico é lido do GitHub.',
       'stage': 'Tela',
-      'view': 'Visualização',
       'view.result': 'Resultado',
       'view.source': 'Original',
       'view.eye': 'Ver o original',
@@ -689,6 +692,8 @@
       'land.foot': 'Pixel Forge (beta) · código aberto, licença MIT'
     },
     ja: {
+      'seo.title': 'Pixel Forge · どんな画像も本物のピクセルアートに。ブラウザで無料',
+      'seo.description': 'AI で作ったピクセルアートを直し、画像を本物のピクセルアートに変換します。Pixel Forge はグリッドを検出し、1 セルに 1 ピクセルを残してパレットを減らします。無料、オープンソース、オフラインで動作し、何もアップロードしません。',
       'home': '最初からやり直す：今の画像と修正を破棄します',
       'open': '開く',
       'open.title': '画像を開きます。ドラッグや貼り付けでも読み込めます。',
@@ -718,7 +723,6 @@
       'log.error': 'GitHubから履歴を読み込めませんでした。後でもう一度お試しください。',
       'log.offline': 'オフライン: 履歴はGitHubから読み込みます。',
       'stage': 'キャンバス',
-      'view': '表示',
       'view.result': '結果',
       'view.source': '元画像',
       'view.eye': '元の画像を表示',
@@ -916,6 +920,8 @@
       'land.foot': 'Pixel Forge（ベータ）· オープンソース、MIT ライセンス'
     },
     zh: {
+      'seo.title': 'Pixel Forge · 把任何图片变成真正的像素画，在浏览器中免费使用',
+      'seo.description': '修复 AI 生成的像素画，把图片转换成真正的像素画：Pixel Forge 检测网格，每个单元格保留一个像素，并精简调色板。免费、开源、可离线使用，不上传任何内容。',
       'home': '重新开始：放弃当前图片和修改',
       'open': '打开',
       'open.title': '打开图片。也可以拖入或粘贴。',
@@ -945,7 +951,6 @@
       'log.error': '无法从 GitHub 读取更新记录，请稍后再试。',
       'log.offline': '离线：更新记录需从 GitHub 读取。',
       'stage': '画布',
-      'view': '视图',
       'view.result': '结果',
       'view.source': '原图',
       'view.eye': '查看原图',

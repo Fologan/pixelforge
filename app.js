@@ -17,6 +17,8 @@
   const locale = () => I18N.LOCALES[lang];
   function applyLanguage() {
     document.documentElement.lang = locale();
+    document.title = t('seo.title');
+    document.querySelector('meta[name="description"]').content = t('seo.description');
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
     document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
