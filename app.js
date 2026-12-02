@@ -314,12 +314,12 @@
     clearTimeout(measureTimer);
     measureTimer = setTimeout(() => {
       if (!state.recon) return;
-      artCanvas(1).toBlob(blob => {
+      artPng(1).then(blob => {
         if (!blob || !state.recon) return;
         state.resultBytes = blob.size;
         refreshStatus();
         refreshChrome();
-      }, 'image/png');
+      });
     }, 200);
   }
   function formatBytes(n) {
@@ -1335,6 +1335,36 @@
     return big;
   }
 
+  // Lo exportado dice de dónde salió: el PNG lleva un campo de texto «Software» con la dirección
+  // de la app (lo muestran los visores y editores que leen la metadata del PNG).
+  const MADE_WITH = 'Pixel Forge - https://pixel.fologan.com';
+  const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc32 = (bytes) => {
+    let c = 0xffffffff;
+    for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  function pngText(keyword, text) {
+    const body = new TextEncoder().encode(`tEXt${keyword}\0${text}`); // solo ASCII: tEXt es Latin-1
+    const chunk = new Uint8Array(body.length + 8);
+    const view = new DataView(chunk.buffer);
+    view.setUint32(0, body.length - 4);
+    chunk.set(body, 4);
+    view.setUint32(body.length + 4, crc32(body));
+    return chunk;
+  }
+  async function artPng(scale) {
+    const blob = await new Promise(resolve => artCanvas(scale).toBlob(resolve, 'image/png'));
+    if (!blob) return null;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const afterHeader = 8 + 25; // firma + IHDR, que siempre va primero
+    return new Blob([bytes.subarray(0, afterHeader), pngText('Software', MADE_WITH), bytes.subarray(afterHeader)], { type: 'image/png' });
+  }
+
   function download(blob, filename) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1353,7 +1383,7 @@
     if (!state.recon) return;
     if (kind === 'png' || kind === 'png-scaled') {
       const scale = kind === 'png' ? 1 : state.exportScale;
-      artCanvas(scale).toBlob(blob => download(blob, `${baseName()}${scale > 1 ? '-x' + scale : ''}.png`), 'image/png');
+      artPng(scale).then(blob => blob && download(blob, `${baseName()}${scale > 1 ? '-x' + scale : ''}.png`));
     } else if (kind === 'hex') {
       download(new Blob([paletteHex()], { type: 'text/plain' }), `${state.name}-${t('file.palette')}.hex`);
     } else if (kind === 'svg') {
@@ -1377,12 +1407,13 @@
         if (!clear) rects.push(`<rect x="${start}" y="${row}" width="${col - start}" height="1" fill="${tokenById(token).hex}"/>`);
       }
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${cols}" height="${rows}" viewBox="0 0 ${cols} ${rows}" shape-rendering="crispEdges">\n${rects.join('\n')}\n</svg>\n`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${cols}" height="${rows}" viewBox="0 0 ${cols} ${rows}" shape-rendering="crispEdges">\n<desc>${MADE_WITH}</desc>\n${rects.join('\n')}\n</svg>\n`;
   }
 
   function modelJson() {
     const { cols, rows } = state.recon;
     return {
+      generator: MADE_WITH,
       source: { name: state.name, width: state.original.width, height: state.original.height, reducedBy: state.reducedBy, transform: state.transform },
       grid: { cols, rows, auto: state.auto, detection: state.detection && { ...state.detection, cutsX: undefined, cutsY: undefined } },
       settings: state.settings,
