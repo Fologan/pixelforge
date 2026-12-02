@@ -396,7 +396,11 @@ const PixelForgeCore = (() => {
   // grupo es la celda lejana con más celdas lejanas a menos de COVER_RADIUS, y esas vecinas.
   // El radio no depende del umbral: un degradado (el rojo de una nave, de #e00000 a #a00000)
   // tiene que juntar masa aunque ninguna de sus celdas se repita.
+  // Para decidir si una celda quedó cubierta, la diferencia de tono pesa el doble
+  // (COVER_HUE_WEIGHT): un pasto seco caqui y una tierra café de la misma luz están a solo
+  // 0,05–0,07 en OKLab, pero el cambio de tono (unos 50°) convierte el pasto en tierra.
   const COVER_FAR = 0.08;
+  const COVER_HUE_WEIGHT = 2;
   const COVER_RADIUS = 0.05;
   const COVER_MASS = 0.002;
   const COVER_MAX = 16;
@@ -406,7 +410,13 @@ const PixelForgeCore = (() => {
     for (let i = 0; i < sampleColors.length; i += step) cells.push({ rgb: sampleColors[i], lab: rgbToOklab(sampleColors[i]) });
     const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     const nearest = new Float64Array(cells.length).fill(Infinity);
-    const cover = (lab) => cells.forEach((c, i) => { nearest[i] = Math.min(nearest[i], dist(c.lab, lab)); });
+    // Distancia OKLab con el término de tono (la cuerda en a-b que no explica la diferencia de croma) reforzado.
+    const coverDist = (a, b) => {
+      const ca = Math.hypot(a[1], a[2]), cb = Math.hypot(b[1], b[2]);
+      const hue2 = Math.max(0, (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2 - (ca - cb) ** 2);
+      return Math.sqrt((a[0] - b[0]) ** 2 + (ca - cb) ** 2 + COVER_HUE_WEIGHT ** 2 * hue2);
+    };
+    const cover = (lab) => cells.forEach((c, i) => { nearest[i] = Math.min(nearest[i], coverDist(c.lab, lab)); });
     tokens.concat(removed).forEach(t => cover(rgbToOklab(hexToRgb(t.hex))));
     const mass = Math.max(12, cells.length * COVER_MASS);
     const added = [];

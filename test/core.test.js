@@ -311,3 +311,25 @@ test('paleta: dos minorías verdes de tono muy distinto (oliva y verde azulado) 
   assert.ok(greens.some(t => t.hsl.h >= 60 && t.hsl.h < 90), 'falta el oliva');
   assert.ok(greens.some(t => t.hsl.h >= 135 && t.hsl.h < 165), 'falta el verde azulado');
 });
+
+test('cobertura: un pasto seco caqui no se funde con la tierra café de la misma luz', () => {
+  const { paletteFromColors, rgbToOklab, hexToRgb, DEFAULT_PALETTE } = require('../core.js');
+  let seed = 5;
+  const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const hsl = (h, s, l) => {
+    s /= 100; l /= 100;
+    const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+    const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+    return { r: f(0) * 255, g: f(8) * 255, b: f(4) * 255 };
+  };
+  // Tierra, arena y rocas cálidas, y 100 celdas de pasto caqui repartidas en varios tonos: a
+  // solo 0,05–0,07 (OKLab) de los cafés, pero unos 50° de tono más hacia el verde.
+  const cells = [];
+  const warm = [[0x63, 0x43, 0x39], [0x8d, 0x5f, 0x48], [0xec, 0x91, 0x4a], [0xfd, 0xc0, 0x4f], [0x3c, 0x29, 0x21]];
+  for (let i = 0; i < 20000; i++) { const [r, g, b] = warm[i % 5]; cells.push({ r: r + rnd() * 10 - 5, g: g + rnd() * 10 - 5, b: b + rnd() * 10 - 5 }); }
+  for (let i = 0; i < 100; i++) cells.push(hsl(44 + rnd() * 16, 45 + rnd() * 15, 24 + rnd() * 10));
+  const { recommendedTokens } = paletteFromColors(cells, { ...DEFAULT_PALETTE, manualTokens: [], removedByUser: [] });
+  const okHue = (hex) => { const [, a, b] = rgbToOklab(hexToRgb(hex)); return Math.atan2(b, a) * 180 / Math.PI; };
+  const khaki = recommendedTokens.filter(t => okHue(t.hex) >= 90 && okHue(t.hex) < 115 && rgbToOklab(hexToRgb(t.hex))[0] < 0.6);
+  assert.ok(khaki.length >= 1, recommendedTokens.map(t => t.hex).join(' '));
+});
