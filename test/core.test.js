@@ -225,6 +225,7 @@ test('familias: negros, blancos, grises y tonos', () => {
   assert.equal(fam('#808080'), 'grises');
   assert.equal(fam('#ffd85a'), 'amarillos');
   assert.equal(fam('#6b4426'), 'cafes');
+  assert.equal(fam('#6c6c35'), 'verdes'); // oliva: las hojas de una palmera con luz cálida
   assert.equal(fam('#3050c0'), 'azules');
   assert.equal(fam('#c8463b'), 'rojos');
 });
@@ -287,4 +288,26 @@ test('paletteFromColors: un tono minoritario sobre un fondo del mismo matiz no d
     return Math.hypot(lab[0] - target[0], lab[1] - target[1], lab[2] - target[2]);
   }));
   assert.ok(nearest < 0.08, `el magenta quedó a ${nearest.toFixed(3)} del token más cercano`);
+});
+
+test('paleta: dos minorías verdes de tono muy distinto (oliva y verde azulado) sobreviven las dos', () => {
+  const { paletteFromColors, colorFamily, DEFAULT_PALETTE } = require('../core.js');
+  let seed = 3;
+  const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const hsl = (h, s, l) => {
+    s /= 100; l /= 100;
+    const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+    const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+    return { r: Math.round(f(0) * 255), g: Math.round(f(8) * 255), b: Math.round(f(4) * 255) };
+  };
+  // Un fondo cálido con muchos tonos (como una isla con luz de atardecer), unas palmeras oliva
+  // y un agua poco profunda verde azulada, cada una con menos del 1 % de las celdas.
+  const cells = [];
+  for (let i = 0; i < 20000; i++) cells.push(hsl(15 + rnd() * 45, 70, 25 + rnd() * 50));
+  for (let i = 0; i < 150; i++) cells.push(hsl(64 + rnd() * 4, 33, 31 + rnd() * 4));
+  for (let i = 0; i < 150; i++) cells.push(hsl(145 + rnd() * 6, 16, 46 + rnd() * 4));
+  const { recommendedTokens } = paletteFromColors(cells, { ...DEFAULT_PALETTE, manualTokens: [], removedByUser: [] });
+  const greens = recommendedTokens.filter(t => colorFamily(t.hex) === 'verdes');
+  assert.ok(greens.some(t => t.hsl.h >= 60 && t.hsl.h < 90), 'falta el oliva');
+  assert.ok(greens.some(t => t.hsl.h >= 135 && t.hsl.h < 165), 'falta el verde azulado');
 });

@@ -478,11 +478,14 @@ const PixelForgeCore = (() => {
     rawTokens.sort((a, b) => tokenPriority(b) - tokenPriority(a) || hslDistance(a.hsl, { h: 0, s: 0, l: 0 }) - hslDistance(b.hsl, { h: 0, s: 0, l: 0 }));
     // Los `desired` de más prioridad y, además, el mejor token de cada familia (colorFamily)
     // que se quedó fuera: el recorte no deja sin blancos ni negros una imagen con muchos
-    // colores vivos.
+    // colores vivos. Los verdes son la familia más ancha (del oliva al verde azulado, más de
+    // 100° de tono), así que se rescatan por tramos de 45°: unas palmeras oliva no le quitan
+    // su lugar al verde azulado del agua.
+    const rescueKey = t => { const f = colorFamily(t.hex); return f === 'verdes' ? f + Math.floor(t.hsl.h / 45) : f; };
     const chosen = rawTokens.slice(0, desired);
-    const families = new Set(chosen.map(t => colorFamily(t.hex)));
+    const families = new Set(chosen.map(rescueKey));
     rawTokens.slice(desired).forEach(t => {
-      const family = colorFamily(t.hex);
+      const family = rescueKey(t);
       if (!families.has(family)) { families.add(family); chosen.push(t); }
     });
     coverColors(sampleColors, chosen, palette.removedByUser || []).forEach(({ rgb, count }) => {
@@ -587,7 +590,7 @@ const PixelForgeCore = (() => {
 
   // ---- Familias de color ----
   // Tiras de la paleta: grises por luz y el resto por tono; los cafés son los naranjas y
-  // amarillos oscuros.
+  // amarillos oscuros, y el amarillo oscuro que tira a verde (tono 60–70) es un verde oliva.
   const FAMILIES = [
     ['negros', 'Negros'], ['grises', 'Grises'], ['blancos', 'Blancos'], ['rojos', 'Rojos'],
     ['naranjas', 'Naranjas'], ['cafes', 'Cafés'], ['amarillos', 'Amarillos'], ['verdes', 'Verdes'],
@@ -607,6 +610,7 @@ const PixelForgeCore = (() => {
     if (h >= 15 && h < 60 && hsl.l < 45) return 'cafes';
     if (h < 15 || h >= 345) return 'rojos';
     if (h < 45) return 'naranjas';
+    if (h < 70 && hsl.l < 45) return 'verdes';
     if (h < 70) return 'amarillos';
     if (h < 165) return 'verdes';
     if (h < 200) return 'cianes';
