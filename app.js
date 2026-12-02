@@ -63,6 +63,9 @@
     // «Más precisión»: cada celda detectada se parte en 4 (el doble de columnas y filas).
     // state.cols y state.rows siguen siendo los de la rejilla detectada o escrita a mano.
     fine: false,
+    // Precisión ×4 (experimental): se enciende manteniendo «Precisión» 5 s. Por ahora solo
+    // queda marcada; la rejilla ×4 todavía no existe.
+    finePlus: false,
     detectError: null,
     reconError: null,
     // Peso del archivo que se abrió y del PNG nativo del resultado, para el antes y después.
@@ -395,6 +398,7 @@
     state.transform = identity();
     state.draft = null;
     state.fine = false;
+    state.finePlus = false;
     lastNote = '';
     state.recon = null;
     state.resultBytes = null;
@@ -1034,6 +1038,7 @@
     const canFine = !!state.source && state.cols * 2 <= state.source.width && state.rows * 2 <= state.source.height;
     $('fineToggle').setAttribute('aria-pressed', String(fineFactor() > 1));
     $('fineToggle').disabled = state.busy || !state.recon || !canFine;
+    $('fineToggle').classList.toggle('plus-on', state.finePlus);
   }
 
   const hslText = (hsl) => `H ${Math.round(hsl.h)} · S ${Math.round(hsl.s)} · L ${Math.round(hsl.l)}`;
@@ -1249,7 +1254,11 @@
     // El PNG nativo: su tamaño, su peso y cuánto baja frente al archivo abierto.
     const size = sizeText();
     $('exportSize').textContent = state.recon ? `${state.recon.cols} × ${state.recon.rows}${size ? ' · ' + size : ''}` : '';
-    document.querySelectorAll('#viewSeg [data-view]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.view === state.view)));
+    // El ojo: abierto muestra el pixel; tachado, el original. Confianza es aparte.
+    const original = state.view === 'source';
+    $('eyeBtn').setAttribute('aria-pressed', String(original));
+    $('eyeBtn').querySelector('use').setAttribute('href', original ? '#i-eye-off' : '#i-eye');
+    document.querySelectorAll('#viewSeg [data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === state.view)));
     document.querySelectorAll('#toolSeg [data-tool]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.tool === state.tool)));
     document.querySelectorAll('#brushSeg [data-brush]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.brush) === state.brush)));
     document.querySelectorAll('#exportMenu [data-scale]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.scale) === state.exportScale)));
@@ -1263,6 +1272,15 @@
     const withSize = (label, bytes) => (bytes ? `${label} · ${formatBytes(bytes)}` : label);
     $('sideLeft').textContent = withSize(t('view.source'), state.sourceBytes);
     $('sideRight').textContent = state.view === 'confidence' ? t('view.confidence') : withSize(t('view.result'), state.resultBytes);
+    // Recuadro sobre la imagen: qué se está viendo y cuánto pesa; en el pixel, cuánto se ahorra.
+    const tag = $('viewTag');
+    tag.hidden = comparing || !state.recon || state.view === 'confidence';
+    if (!tag.hidden) {
+      const source = state.view === 'source', bytes = source ? state.sourceBytes : state.resultBytes;
+      const saved = !source && state.sourceBytes && state.resultBytes
+        ? new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(state.resultBytes / state.sourceBytes - 1) : '';
+      tag.innerHTML = `<b>${escapeHtml(t(source ? 'view.source' : 'view.pixel'))}</b>${bytes ? ' · ' + formatBytes(bytes) : ''}${saved ? ` · <span class="save">${saved}</span>` : ''}`;
+    }
     $('splitter').style.left = state.split * 100 + '%';
     $('splitter').setAttribute('aria-valuenow', String(Math.round(state.split * 100)));
     view.classList.toggle('draws', BRUSH_TOOLS.has(state.tool));
@@ -1619,9 +1637,10 @@
     });
 
     $('viewSeg').addEventListener('click', (event) => {
-      const b = event.target.closest('[data-view]');
+      const b = event.target.closest('#eyeBtn, [data-view]');
       if (!b) return;
-      state.view = b.dataset.view;
+      const view = b.id === 'eyeBtn' ? 'source' : b.dataset.view;
+      state.view = state.view === view ? 'result' : view;
       layerDirty = true;
       refreshChrome();
       render();
@@ -1790,7 +1809,26 @@
       $('gridBody').classList.toggle('open', open);
       $('gridBody').inert = !open;
     });
+    // «Precisión»: un clic parte cada celda en cuatro; mantenerlo 5 s enciende o apaga
+    // Precisión ×4 (experimental), y entonces el clic de soltar no cuenta.
+    const FINE_HOLD = 5000;
+    let fineHold = 0, fineHeld = false;
+    const endFineHold = () => { clearTimeout(fineHold); $('fineToggle').classList.remove('holding'); };
+    $('fineToggle').addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || $('fineToggle').disabled) return;
+      fineHeld = false;
+      $('fineToggle').classList.add('holding');
+      fineHold = setTimeout(() => {
+        endFineHold();
+        fineHeld = true;
+        state.finePlus = !state.finePlus;
+        refreshGrid();
+        if (state.finePlus) { showTip(t('grid.fine.plus'), 'warn'); wakeMascot(8000); } else if (talking()) hideTip();
+      }, FINE_HOLD);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(type => $('fineToggle').addEventListener(type, endFineHold));
     $('fineToggle').addEventListener('click', () => {
+      if (fineHeld) { fineHeld = false; return; }
       if (!state.source || state.busy) return;
       state.fine = !state.fine;
       if (state.fine) showTip(t('grid.fine.tip'));

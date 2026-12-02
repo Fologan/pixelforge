@@ -61,7 +61,8 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
   background: transparent; color: var(--muted); cursor: pointer;
 }
 .seg > button:hover { color: var(--text); }
-.seg > button[aria-checked="true"] { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.seg > button[aria-checked="true"], .seg > button[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.seg > .eye { padding: 0 8px; display: inline-flex; align-items: center; }
 .seg.mini > button { padding: 0 8px; min-width: 32px; display: inline-flex; align-items: center; justify-content: center; }
 
 /* Barra superior */
@@ -94,9 +95,10 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 }
 .mascot { display: flex; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 6px; }
 .mascot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#mascot { width: 36px; height: 42px; image-rendering: pixelated; filter: grayscale(1) brightness(.85); transition: filter .3s ease; }
+/* En reposo es más chica; al hablar crece con un rebote suave. */
+#mascot { width: 28px; height: 33px; image-rendering: pixelated; filter: grayscale(1) brightness(.85); transition: filter .3s ease, width .35s cubic-bezier(.3, 1.4, .5, 1), height .35s cubic-bezier(.3, 1.4, .5, 1); }
 .mascot:hover #mascot { filter: grayscale(.6); }
-.tip.talk #mascot { filter: none; animation: mascot-hop .5s cubic-bezier(.3, 1.6, .5, 1) both, mascot-bob 1.6s ease-in-out .5s infinite; }
+.tip.talk #mascot { width: 36px; height: 42px; filter: none; animation: mascot-hop .5s cubic-bezier(.3, 1.6, .5, 1) both, mascot-bob 1.6s ease-in-out .5s infinite; }
 .tip.talk .tip-bubble { animation: bubble-pop .35s cubic-bezier(.3, 1.5, .5, 1) .15s both; transform-origin: right center; }
 .tip.out .tip-bubble { animation: tip-out .25s ease forwards; }
 @keyframes mascot-hop { 40% { transform: translateY(-8px) scale(1.08); } to { transform: none; } }
@@ -231,6 +233,8 @@ body.is-empty .needs-image, body.no-result .needs-result { display: none; }
 }
 .side.left { left: 8px; }
 .side.right { right: 8px; }
+.view-tag b { font-weight: 600; }
+.view-tag .save { color: var(--good, #7fd4a0); }
 .badge { left: 50%; transform: translateX(-50%); top: auto; bottom: 8px; }
 
 .empty {
@@ -304,6 +308,13 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 .grid-row .btn .i { width: 16px; height: 16px; flex: none; }
 .grid-row .btn .label { overflow: hidden; text-overflow: ellipsis; }
 #fineToggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* Mantener 5 s: una barra se llena abajo; con Precisión ×4 encendida aparece la marca «×4». */
+#fineToggle { position: relative; overflow: hidden; }
+#fineToggle::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--warn); }
+#fineToggle.holding::after { width: 100%; transition: width 5s linear; }
+#fineToggle .plus { display: none; position: absolute; top: 1px; right: 3px; font-size: 9px; line-height: 1; font-weight: 700; color: var(--warn); }
+#fineToggle.plus-on .plus { display: inline; }
+#fineToggle.plus-on { border-color: var(--warn); }
 
 /* Joystick de media celda: cruz de 3 × 3; el punto del centro vuelve y se corre hacia donde se movió. */
 .pad { display: grid; grid-template-columns: repeat(3, 26px); grid-template-rows: repeat(3, 26px); gap: 2px; flex: none; }
