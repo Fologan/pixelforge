@@ -56,7 +56,14 @@ function headBlock(lang, I18N, nl) {
     `  <meta property="og:url" content="${url}" />`,
     `  <meta property="og:title" content="${escAttr(t('seo.title'))}" />`,
     `  <meta property="og:description" content="${escAttr(t('seo.description'))}" />`,
-    '  <meta name="twitter:card" content="summary" />',
+    // Miniatura al compartir el enlace: la dibuja tools/og.js.
+    `  <meta property="og:site_name" content="Pixel Forge" />`,
+    `  <meta property="og:locale" content="${I18N.LOCALES[lang].replace('-', '_')}" />`,
+    `  <meta property="og:image" content="${SITE}og/${lang}.png" />`,
+    '  <meta property="og:image:width" content="1200" />',
+    '  <meta property="og:image:height" content="630" />',
+    `  <meta property="og:image:alt" content="${escAttr(t('land.title'))}" />`,
+    '  <meta name="twitter:card" content="summary_large_image" />',
     '  <script type="application/ld+json">',
     JSON.stringify(ld, null, 2).split('\n').map(l => '  ' + l).join(nl),
     '  </script>',
@@ -149,4 +156,4 @@ if (require.main === module) {
   console.log(stale.length ? `${check ? 'Sin actualizar' : 'Escritas'}: ${stale.join(', ')}` : 'Todo al día.');
 }
 
-module.exports = { build };
+module.exports = { build, loadI18n };
