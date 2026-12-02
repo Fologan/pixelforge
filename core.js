@@ -59,17 +59,6 @@ const PixelForgeCore = (() => {
     return Math.sqrt(Math.pow(dH * hueWeight, 2) + Math.pow(dC * chromaWeight, 2) + Math.pow(dL * lightnessWeight, 2));
   }
 
-  function averageHue(values) {
-    let x = 0, y = 0;
-    values.forEach(v => {
-      const rad = v.h * Math.PI / 180;
-      const weight = Math.max(0.001, hslChroma(v));
-      x += Math.cos(rad) * weight;
-      y += Math.sin(rad) * weight;
-    });
-    return mod(Math.atan2(y, x) * 180 / Math.PI, 360);
-  }
-
   function kMeansHsl(points, k, iterations) {
     const sorted = points.slice().sort((a, b) => (a.hsl.l + hslChroma(a.hsl) * 0.15) - (b.hsl.l + hslChroma(b.hsl) * 0.15));
     let centers = [];
@@ -81,23 +70,29 @@ const PixelForgeCore = (() => {
     let assignments = new Array(points.length).fill(0);
     for (let iter = 0; iter < iterations; iter++) {
       const buckets = Array.from({ length: k }, () => []);
-      points.forEach((p, idx) => {
+      for (let idx = 0; idx < points.length; idx++) {
+        const p = points[idx];
         let best = 0;
         let bestD = Infinity;
-        centers.forEach((c, ci) => {
-          const d = hslDistance(p.hsl, c);
+        for (let ci = 0; ci < k; ci++) {
+          const d = hslDistance(p.hsl, centers[ci]);
           if (d < bestD) { bestD = d; best = ci; }
-        });
+        }
         assignments[idx] = best;
         buckets[best].push(p);
-      });
+      }
+      // Tono medio (ponderado por croma) y medias de croma, S y L, en una sola pasada.
       centers = buckets.map((bucket, ci) => {
         if (!bucket.length) return centers[ci];
-        const h = averageHue(bucket.map(p => p.hsl));
-        const chroma = bucket.reduce((sum, p) => sum + hslChroma(p.hsl), 0) / bucket.length;
-        const s = bucket.reduce((sum, p) => sum + p.hsl.s, 0) / bucket.length;
-        const l = bucket.reduce((sum, p) => sum + p.hsl.l, 0) / bucket.length;
-        return { h, s, l, c: chroma };
+        let x = 0, y = 0, chroma = 0, s = 0, l = 0;
+        for (let i = 0; i < bucket.length; i++) {
+          const v = bucket[i].hsl, c = hslChroma(v), rad = v.h * Math.PI / 180, weight = Math.max(0.001, c);
+          x += Math.cos(rad) * weight;
+          y += Math.sin(rad) * weight;
+          chroma += c; s += v.s; l += v.l;
+        }
+        const n = bucket.length;
+        return { h: mod(Math.atan2(y, x) * 180 / Math.PI, 360), s: s / n, l: l / n, c: chroma / n };
       });
     }
 
@@ -738,7 +733,9 @@ const PixelForgeCore = (() => {
   // Devuelve Map índice de celda → [{ kind: 'reacomodo' | 'tono', token, reason }], en orden.
   // linePalette: 'reference' (por defecto) busca las líneas con la paleta de referencia; 'own',
   // con la paleta que se pasa.
-  function selfTokenFixes(colors, rows, cols, { tokens, match, pixels, realign = true, hue = true, realignOptions = {}, hueOptions = {}, linePalette = 'reference' }) {
+  // classified (opcional): el token más cercano de cada celda en `match || tokens`, si ya se
+  // calculó (voteGrid lo pasa para no clasificar dos veces).
+  function selfTokenFixes(colors, rows, cols, { tokens, match, pixels, realign = true, hue = true, realignOptions = {}, hueOptions = {}, linePalette = 'reference', classified = null }) {
     const fixes = new Map();
     if (!pixels || !tokens.length || (!realign && !hue)) return fixes;
     const R = { ...REALIGN, ...realignOptions }, Hs = { ...HUE_SUPPORT, ...hueOptions };
@@ -758,8 +755,11 @@ const PixelForgeCore = (() => {
     // los mismos colores) y no con la del usuario: con una paleta de muchos colores el negro de
     // una línea se reparte entre varios negros casi iguales y ninguno domina. Lo que se decide
     // se traduce después al token más cercano de la paleta del usuario.
+    // Con celdas de menos de R.minCell pixeles el reacomodo no corre y la paleta de las líneas
+    // no se usa: no se calcula (es tan cara como la paleta automática).
+    const doRealign = realign && Math.min(width / cols, height / rows) >= R.minCell;
     let lineTokens = tokens, lineClassify = classify;
-    if (realign && linePalette === 'reference') {
+    if (doRealign && linePalette === 'reference') {
       const ref = refinePalette(paletteFromColors(colors, { ...DEFAULT_PALETTE, manualTokens: [], removedByUser: [] }).recommendedTokens, {});
       // Los tokens del usuario sin parecido en la de referencia también cuentan: una línea que
       // siempre cae a media celda no deja ninguna celda de su color en los promedios.
@@ -813,7 +813,7 @@ const PixelForgeCore = (() => {
       if (!lab) labByColor.set(ck, lab = rgbToOklab(pixelRgb(x, y)));
       return lab;
     };
-    const state = colors.map(c => closestToken(classify, c).id);
+    const state = classified ? classified.slice() : colors.map(c => closestToken(classify, c).id);
     // reason es el texto en español; info lleva los datos para escribirlo en otro idioma.
     const note = (i, kind, token, reason, info) => {
       if (!fixes.has(i)) fixes.set(i, []);
@@ -821,7 +821,7 @@ const PixelForgeCore = (() => {
       state[i] = token;
     };
 
-    if (realign && Math.min(width / cols, height / rows) >= R.minCell) realignLines();
+    if (doRealign) realignLines();
     if (hue) hueSupport();
     return fixes;
 
@@ -952,18 +952,22 @@ const PixelForgeCore = (() => {
       };
       // Qué parte de los pixeles con color de la celda tiene el tono del token. Un token casi
       // neutro, o una celda casi sin pixeles con color, no se contradicen: cuentan como 1.
+      const tokenHue = new Map();
+      const hueOfToken = (id) => { let t = tokenHue.get(id); if (!t) tokenHue.set(id, t = hueOfLab(tokenLab.get(id))); return t; };
       const support = (i, id) => {
-        const t = hueOfLab(tokenLab.get(id));
+        const t = hueOfToken(id);
         if (t.C < Hs.tokenChroma) return 1;
         const { n, hues } = huesOf(i);
         if (hues.length < Hs.minColor * n) return 1;
-        return hues.filter(h => hueGap(h, t.h) <= Hs.tol).length / hues.length;
+        let near = 0;
+        for (let k = 0; k < hues.length; k++) if (hueGap(hues[k], t.h) <= Hs.tol) near++;
+        return near / hues.length;
       };
       // El reemplazo pide más: que tenga el tono propio de la celda (el de su color medio) o el de
       // al menos la mitad de sus pixeles con color. Con ruido de color, el 10 % lo junta cualquier
       // tono y saldrían verdes o rojos sobre un gris.
       const allowed = (i, id) => {
-        const t = hueOfLab(tokenLab.get(id));
+        const t = hueOfToken(id);
         if (t.C < Hs.tokenChroma) return true;
         const { n, hues, own } = huesOf(i);
         if (hues.length < Hs.minColor * n) return true;
@@ -1004,13 +1008,15 @@ const PixelForgeCore = (() => {
   function voteGrid(colors, rows, cols, { overrides, tokens, settings, locked, match, pixels, fixCache }) {
     const byId = new Map(tokens.map(t => [t.id, t]));
     const realign = settings.enableRealign !== false, hue = settings.enableHueSupport !== false;
+    // Token más cercano del color de cada celda; las celdas retocadas se clasifican aparte.
+    const classified = colors.map(c => closestToken(match || tokens, c).id);
     let fixes = null;
     if (pixels && (realign || hue)) {
       const c = fixCache;
       if (c && c.tokens === tokens && c.match === match && c.pixels === pixels && c.colors === colors && c.realign === realign && c.hue === hue) {
         fixes = c.fixes;
       } else {
-        fixes = selfTokenFixes(colors, rows, cols, { tokens, match, pixels, realign, hue });
+        fixes = selfTokenFixes(colors, rows, cols, { tokens, match, pixels, realign, hue, classified });
         if (c) Object.assign(c, { tokens, match, pixels, colors, realign, hue, fixes });
       }
     }
@@ -1024,7 +1030,7 @@ const PixelForgeCore = (() => {
         const avg = colors[row * cols + col];
         const overrideColorPixel = (overrides && overrides.get(row + ',' + col)) || null;
         const source = overrideColorPixel ? hexToRgb(overrideColorPixel) : avg;
-        const colorToken = closestToken(overrideColorPixel || !match ? tokens : match, source).id;
+        const colorToken = overrideColorPixel ? closestToken(tokens, source).id : classified[row * cols + col];
         const fix = !overrideColorPixel && fixes && !(locked && locked.has(row + ',' + col)) ? fixes.get(row * cols + col) : null;
         const selfToken = fix ? fix[fix.length - 1].token : colorToken;
         grid.push({
@@ -1063,11 +1069,24 @@ const PixelForgeCore = (() => {
     }
 
     const vote = (pixel, layers) => computeVote(pixel, layers, settings, getPixel, tokenDistance);
+    // Las capas intermedias (self, bonuses, chains, diagonals) solo las lee el inspector de una
+    // celda: se calculan la primera vez que se piden. El voto solo depende de los SelfToken y
+    // BonusTokens de la rejilla, que ya no cambian, así que el resultado es el mismo.
+    const LAYERS = {
+      self: { cardinal: false, chain: false, diagonal: false, respectToggles: false },
+      bonuses: { cardinal: true, chain: false, diagonal: false, respectToggles: false },
+      chains: { cardinal: true, chain: true, diagonal: false, respectToggles: false },
+      diagonals: { cardinal: true, chain: true, diagonal: true, respectToggles: false }
+    };
+    class Results {
+      constructor(pixel) { this.pixel = pixel; this.final = null; }
+      get self() { return this._self || (this._self = vote(this.pixel, LAYERS.self)); }
+      get bonuses() { return this._bonuses || (this._bonuses = vote(this.pixel, LAYERS.bonuses)); }
+      get chains() { return this._chains || (this._chains = vote(this.pixel, LAYERS.chains)); }
+      get diagonals() { return this._diagonals || (this._diagonals = vote(this.pixel, LAYERS.diagonals)); }
+    }
     for (const pixel of grid) {
-      pixel.results.self = vote(pixel, { cardinal: false, chain: false, diagonal: false, respectToggles: false });
-      pixel.results.bonuses = vote(pixel, { cardinal: true, chain: false, diagonal: false, respectToggles: false });
-      pixel.results.chains = vote(pixel, { cardinal: true, chain: true, diagonal: false, respectToggles: false });
-      pixel.results.diagonals = vote(pixel, { cardinal: true, chain: true, diagonal: true, respectToggles: false });
+      pixel.results = new Results(pixel);
       pixel.results.final = locked && locked.has(pixel.row + ',' + pixel.col) ? pixel.results.self : vote(pixel, {
         cardinal: settings.enableCardinal,
         chain: settings.enableCardinal && settings.enableChain,

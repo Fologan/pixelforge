@@ -1213,10 +1213,15 @@ const PixelForgeGrid = (() => {
       }
     }
     const target = new Map();
+    // `frequent` va ordenado por clave y el rojo es lo más alto de la clave: solo los colores
+    // con el rojo a ≤ maxDistance pueden ganar, y forman un tramo seguido (mismo orden y empates).
+    const firstAtLeast = (v) => { let lo = 0, hi = frequent.length; while (lo < hi) { const m = (lo + hi) >> 1; if (frequent[m] < v) lo = m + 1; else hi = m; } return lo; };
     for (const key of rare) {
       const X = rgb(key);
       let best = -1, bestD = maxDistance + 1;
-      for (const f of frequent) {
+      const last = Math.min(255, X[0] + maxDistance) << 16 | 0xffff;
+      for (let i = firstAtLeast(Math.max(0, X[0] - maxDistance) << 16); i < frequent.length && frequent[i] <= last; i++) {
+        const f = frequent[i];
         const d = Math.max(Math.abs(X[0] - (f >> 16)), Math.abs(X[1] - ((f >> 8) & 255)), Math.abs(X[2] - (f & 255)));
         if (d < bestD) { best = f; bestD = d; }
       }

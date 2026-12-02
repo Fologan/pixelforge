@@ -166,8 +166,8 @@
       request.fallback = fallbackGrid();
     } else {
       const d = state.detection, f = fineFactor();
-      const fineX = f > 1 ? halvedCuts(state.cols, image.width, d && d.cutsX) : d && d.cutsX;
-      const fineY = f > 1 ? halvedCuts(state.rows, image.height, d && d.cutsY) : d && d.cutsY;
+      const fineX = f > 1 ? splitCuts(state.cols, image.width, d && d.cutsX, f) : d && d.cutsX;
+      const fineY = f > 1 ? splitCuts(state.rows, image.height, d && d.cutsY, f) : d && d.cutsY;
       Object.assign(request, {
         cols: state.cols * f, rows: state.rows * f,
         cutsX: nudgedCuts(state.cols * f, image.width, fineX, state.nudge.x),
@@ -178,7 +178,8 @@
     setBusy(true);
     const result = await engine.run(request);
     if (!result || id !== runId) return;
-    setBusy(false);
+    // «Trabajando» sigue visible mientras se arman la paleta y el voto, que corren aquí y con
+    // rejillas grandes (Precisión ×4) tardan unos segundos.
 
     if (detect) {
       state.detection = result.detection || null;
@@ -196,6 +197,7 @@
       state.recon = null;
       state.grid = [];
       if (detect) Object.assign(state, request.fallback);
+      setBusy(false);
       refresh();
       return;
     }
@@ -211,6 +213,7 @@
     state.recon = { ...r, raw: Core.cellColors(r.rgba) };
     regeneratePalette();
     revote();
+    setBusy(false);
     refresh();
   }
 
@@ -227,17 +230,21 @@
     return out;
   }
 
-  // 2 con «Más precisión» si cabe (cada celda partida debe tener al menos un pixel), si no 1.
+  // Cuántas partes por eje lleva cada celda: 4 con Precisión ×4, 2 con «Precisión», 1 sin ella.
+  // Cada celda partida debe tener al menos un pixel; si ×4 no cabe se queda en 2.
   function fineFactor() {
     const src = state.source;
-    return state.fine && src && state.cols * 2 <= src.width && state.rows * 2 <= src.height ? 2 : 1;
+    const fits = (f) => state.cols * f <= src.width && state.rows * f <= src.height;
+    if (!state.fine || !src) return 1;
+    if (state.finePlus && fits(4)) return 4;
+    return fits(2) ? 2 : 1;
   }
 
-  // Cortes de la rejilla partidos a la mitad: un corte nuevo en medio de cada celda.
-  function halvedCuts(n, limit, cuts) {
+  // Cortes de la rejilla partidos en f partes iguales: f - 1 cortes nuevos dentro de cada celda.
+  function splitCuts(n, limit, cuts, f) {
     const base = cuts && cuts.length === n + 1 ? cuts : Array.from({ length: n + 1 }, (_, k) => Math.round(k * limit / n));
     const out = [];
-    for (let k = 0; k < n; k++) out.push(base[k], Math.round((base[k] + base[k + 1]) / 2));
+    for (let k = 0; k < n; k++) for (let j = 0; j < f; j++) out.push(Math.round(base[k] + (base[k + 1] - base[k]) * j / f));
     out.push(base[n]);
     for (let k = 1; k < out.length; k++) out[k] = Math.max(out[k], out[k - 1] + 1);
     for (let k = out.length - 2; k >= 1; k--) out[k] = Math.min(out[k], out[k + 1] - 1);
@@ -1244,8 +1251,8 @@
     $('eyeBtn').setAttribute('aria-pressed', String(original));
     $('eyeBtn').querySelector('use').setAttribute('href', original ? '#i-eye-off' : '#i-eye');
     $('confBtn').setAttribute('aria-pressed', String(state.view === 'confidence'));
-    $('gridBtn').setAttribute('aria-pressed', String(state.gridLines));
-    $('gridBtn').disabled = !original || state.compare;
+    $('linesBtn').setAttribute('aria-pressed', String(state.gridLines));
+    $('linesBtn').disabled = !original || state.compare;
     document.querySelectorAll('#toolSeg [data-tool]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.tool === state.tool)));
     document.querySelectorAll('#brushSeg [data-brush]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.brush) === state.brush)));
     document.querySelectorAll('#exportMenu [data-scale]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.scale) === state.exportScale)));
@@ -1626,7 +1633,7 @@
     };
     $('eyeBtn').addEventListener('click', () => setView('source'));
     $('confBtn').addEventListener('click', () => setView('confidence'));
-    $('gridBtn').addEventListener('click', () => {
+    $('linesBtn').addEventListener('click', () => {
       state.gridLines = !state.gridLines;
       refreshChrome();
       render();
@@ -1810,9 +1817,12 @@
       fineHold = setTimeout(() => {
         endFineHold();
         fineHeld = true;
+        // Encender ×4 enciende también «Precisión»; apagarlo deja la normal (cada celda en cuatro).
         state.finePlus = !state.finePlus;
-        refreshGrid();
+        state.fine = true;
         if (state.finePlus) { showTip(t('grid.fine.plus'), 'warn'); wakeMascot(8000); } else if (talking()) hideTip();
+        state.nudge = { x: 0, y: 0 };
+        processSource(false);
       }, FINE_HOLD);
     });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(type => $('fineToggle').addEventListener(type, endFineHold));
@@ -1820,6 +1830,7 @@
       if (fineHeld) { fineHeld = false; return; }
       if (!state.source || state.busy) return;
       state.fine = !state.fine;
+      if (!state.fine) state.finePlus = false;
       if (state.fine) showTip(t('grid.fine.tip'));
       else if (talking()) hideTip();
       state.nudge = { x: 0, y: 0 };
