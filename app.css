@@ -13,7 +13,7 @@
   --warn: #e6b35c;
   --bad: #f07a73;
   --bar-h: 52px;
-  --tap: 36px;
+  --tap: 30px;
   --radius: 6px;
   --gap: 12px;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
@@ -137,6 +137,11 @@ h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 .repo { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-top: 10px; color: var(--text); text-decoration: none; }
 .repo .i { width: 18px; height: 18px; }
 .repo:hover span { text-decoration: underline; }
+/* Lo último que dijo Chispa, por si el globo se cerró antes de leerlo. */
+.last-tip { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.last-tip p { margin: 4px 0 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--text); font-size: 12.5px; }
+.last-tip[data-tone="warn"] p { color: var(--warn); }
+.last-tip[data-tone="bad"] p { color: var(--bad); }
 .credit { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
 .lang { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .lang select { min-height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
@@ -309,14 +314,18 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 .grid-row .btn:not(.icon) { flex: 1; min-width: 0; padding: 0 6px; gap: 5px; }
 .grid-row .btn .i { width: 16px; height: 16px; flex: none; }
 .grid-row .btn .label { overflow: hidden; text-overflow: ellipsis; }
-#fineToggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-/* Mantener 5 s: una barra se llena abajo; con Precisión ×4 encendida aparece la marca «×4». */
-#fineToggle { position: relative; overflow: hidden; }
-#fineToggle::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--warn); }
-#fineToggle.holding::after { width: 100%; transition: width 5s linear; }
-#fineToggle .plus { display: none; position: absolute; top: 1px; right: 3px; font-size: 9px; line-height: 1; font-weight: 700; color: var(--warn); }
-#fineToggle.plus-on .plus { display: inline; }
-#fineToggle.plus-on { border-color: var(--warn); }
+/* Subdividir: dos botones pegados, ×2 y ×4, en el ancho que tenía el botón de antes. */
+.fine-seg { flex: 1; min-width: 0; display: flex; }
+.fine-seg .btn { font-variant-numeric: tabular-nums; }
+.fine-seg .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.fine-seg .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+#fine2[aria-pressed="true"] { position: relative; border-color: var(--accent); color: var(--accent); }
+#fine4[aria-pressed="true"] { border-color: var(--warn); color: var(--warn); }
+/* ×4 se enciende manteniéndolo 3 s: un velo tenue lo va llenando, sin llamar la atención. */
+#fine4 { position: relative; overflow: hidden; }
+#fine4::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 0; background: var(--warn); opacity: .12; pointer-events: none; }
+#fine4.holding::before { width: 100%; transition: width 3s linear; }
+@media (prefers-reduced-motion: reduce) { #fine4.holding::before { transition-timing-function: steps(3); } }
 
 /* Joystick de media celda: cruz de 3 × 3; el punto del centro vuelve y se corre hacia donde se movió. */
 .pad { display: grid; grid-template-columns: repeat(3, 26px); grid-template-rows: repeat(3, 26px); gap: 2px; flex: none; }
@@ -530,7 +539,12 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
   .land-wish { padding: 24px; gap: 16px; margin-right: 8px; box-shadow: 6px 6px 0 var(--ember); }
   .land-btn { flex: 1 1 100%; text-align: center; }
   .land-foot { flex-direction: column; gap: 8px; margin: 72px 16px 0; }
-  .tip-bubble { display: none; }
+  /* Mientras Chispa habla, su globo ocupa el lugar del logo, Beta y Abrir; si el texto no cabe,
+     se desliza solo de lado (scrollTip en app.js). */
+  .bar:has(.tip-bubble:not([hidden])) :is(.brand, #openBtn, .grow) { display: none; }
+  .bar:has(.tip-bubble:not([hidden])) .tip { flex: 1; min-width: 0; justify-content: flex-end; }
+  .tip-bubble { min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .tip-bubble::after { display: none; }
   .bar { flex-wrap: wrap; row-gap: 0; padding: 4px 8px; }
   .bar .label { display: none; }
   .bar .btn { width: var(--tap); padding: 0; }

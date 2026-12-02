@@ -85,14 +85,18 @@
     // Paleta avanzada: niveles y reducción por familia. Apagada, la paleta sale automática y
     // los ajustes se guardan para cuando se vuelva a encender.
     advancedPalette: false,
-    // Líneas de la rejilla sobre el original (botón junto al ojo). En el encuadre siempre se ven.
-    gridLines: true,
+    // Líneas de la rejilla sobre la imagen (botón junto al ojo). Empiezan apagadas y no se guardan;
+    // en el encuadre siempre se ven.
+    gridLines: false,
     match: null,
     settings: { ...Core.DEFAULT_SETTINGS },
     overrides: new Map(),
     locked: new Set(),
     grid: [],
     view: 'result',
+    // Lo que muestra el ojo ('result' o 'source'). Confianza es otra vista y no lo cambia: al
+    // salir de ella se vuelve a lo que tenía el ojo.
+    eye: 'result',
     compare: false,
     split: 0.5,
     tool: 'inspect',
@@ -712,6 +716,8 @@
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(layerCanvas, 0, 0, VW, VH);
       drawMarks(VW, VH, cols, rows);
+      // Sobre el resultado las celdas son parejas: la rejilla va sin los cortes de la fuente.
+      if (state.gridLines && !state.compare) drawGridLines(VW, VH, cols, rows, false);
     } else {
       drawSource(VW, VH);
       if (state.recon && state.gridLines) drawGridLines(VW, VH, cols, rows, true);
@@ -741,7 +747,10 @@
     const cutsX = useCuts && state.recon.cutsX;
     const cutsY = useCuts && state.recon.cutsY;
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, .28)';
+    // En «diferencia» la línea invierte lo que tiene debajo: se ve igual sobre claros y oscuros.
+    // Blanca y translúcida se perdía sobre los colores claros y parecía que faltaban filas.
+    ctx.globalCompositeOperation = 'difference';
+    ctx.strokeStyle = 'rgba(255, 255, 255, .45)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let i = 0; i <= cols; i++) {
@@ -1045,12 +1054,14 @@
     // El punto del centro se corre hacia donde se movió la rejilla.
     $('nudgeReset').style.setProperty('--nx', x);
     $('nudgeReset').style.setProperty('--ny', y);
-    // El encabezado muestra el tamaño que sale; «Precisión» solo si cada celda partida cabe.
+    // El encabezado muestra el tamaño que sale; cada subdivisión solo si cada celda partida cabe.
     $('gridSummary').textContent = state.recon ? `${state.recon.cols} × ${state.recon.rows}` : '';
-    const canFine = !!state.source && state.cols * 2 <= state.source.width && state.rows * 2 <= state.source.height;
-    $('fineToggle').setAttribute('aria-pressed', String(fineFactor() > 1));
-    $('fineToggle').disabled = state.busy || !state.recon || !canFine;
-    $('fineToggle').classList.toggle('plus-on', state.finePlus);
+    const fits = (f) => !!state.source && state.cols * f <= state.source.width && state.rows * f <= state.source.height;
+    const f = fineFactor();
+    $('fine2').setAttribute('aria-pressed', String(f === 2));
+    $('fine4').setAttribute('aria-pressed', String(f === 4));
+    $('fine2').disabled = state.busy || !state.recon || !fits(2);
+    $('fine4').disabled = state.busy || !state.recon || !fits(4);
   }
 
   const hslText = (hsl) => `H ${Math.round(hsl.h)} · S ${Math.round(hsl.s)} · L ${Math.round(hsl.l)}`;
@@ -1249,10 +1260,10 @@
     // El ojo: abierto muestra el pixel; tachado, el original. Confianza es aparte.
     const original = state.view === 'source';
     $('eyeBtn').setAttribute('aria-pressed', String(original));
-    $('eyeBtn').querySelector('use').setAttribute('href', original ? '#i-eye-off' : '#i-eye');
+    $('eyeBtn').querySelector('use').setAttribute('href', state.eye === 'source' ? '#i-eye-off' : '#i-eye');
     $('confBtn').setAttribute('aria-pressed', String(state.view === 'confidence'));
     $('linesBtn').setAttribute('aria-pressed', String(state.gridLines));
-    $('linesBtn').disabled = !original || state.compare;
+    $('linesBtn').disabled = state.compare;
     document.querySelectorAll('#toolSeg [data-tool]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.tool === state.tool)));
     document.querySelectorAll('#brushSeg [data-brush]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.brush) === state.brush)));
     document.querySelectorAll('#exportMenu [data-scale]').forEach(b => b.setAttribute('aria-checked', String(Number(b.dataset.scale) === state.exportScale)));
@@ -1556,10 +1567,39 @@
     if (ms) tipTimer = setTimeout(hideTip, ms);
   }
   function showTip(text, tone = '') {
-    $('tipText').textContent = text;
+    const el = $('tipText');
+    el.textContent = text;
     $('tip').dataset.tone = tone;
-    $('tipText').hidden = false;
-    wakeMascot(5000);
+    // La ventana de Chispa lo repite, por si el globo se cerró antes de leerlo.
+    $('lastTipText').textContent = text;
+    $('lastTip').dataset.tone = tone;
+    $('lastTip').hidden = false;
+    el.hidden = false;
+    // Si el globo no cabe (en móvil), el texto se desliza solo y Chispa espera a que se lea.
+    const extra = el.scrollWidth - el.clientWidth;
+    wakeMascot(extra > 0 ? Math.max(5000, 2 * TIP_PAUSE + extra / TIP_SPEED * 1000 + 1500) : 5000);
+    scrollTip();
+  }
+  // Desliza el texto del globo hasta el final, espera y vuelve a empezar mientras siga visible.
+  // Al tocarlo se detiene; con movimiento reducido no se mueve solo.
+  const TIP_SPEED = 45, TIP_PAUSE = 900; // px por segundo, ms
+  let tipScroll = 0;
+  function scrollTip() {
+    const el = $('tipText');
+    cancelAnimationFrame(tipScroll);
+    el.scrollLeft = 0;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let start = 0;
+    const step = (now) => {
+      const max = el.scrollWidth - el.clientWidth;
+      if (el.hidden || max <= 0) return;
+      if (!start) start = now;
+      const run = max / TIP_SPEED * 1000, t = now - start;
+      if (t >= 2 * TIP_PAUSE + run) start = now;
+      el.scrollLeft = Math.min(max, Math.max(0, t - TIP_PAUSE) / 1000 * TIP_SPEED);
+      tipScroll = requestAnimationFrame(step);
+    };
+    tipScroll = requestAnimationFrame(step);
   }
   function hideTip() {
     const tip = $('tip');
@@ -1624,15 +1664,19 @@
     // El ojo (original) y Confianza son vistas sueltas; Comparar es otro modo de vista: al
     // entrar deja la vista en el pixel, y tocar el ojo o Confianza sale de comparar.
     const setView = (view) => {
-      state.view = state.view === view && !state.compare ? 'result' : view;
+      state.view = view;
       state.compare = false;
       layerDirty = true;
       refreshChrome();
       refreshStatus();
       render();
     };
-    $('eyeBtn').addEventListener('click', () => setView('source'));
-    $('confBtn').addEventListener('click', () => setView('confidence'));
+    // El ojo alterna original y resultado; desde Confianza o Comparar solo vuelve a lo que tenía.
+    $('eyeBtn').addEventListener('click', () => {
+      if (state.view !== 'confidence' && !state.compare) state.eye = state.eye === 'source' ? 'result' : 'source';
+      setView(state.eye);
+    });
+    $('confBtn').addEventListener('click', () => setView(state.view === 'confidence' && !state.compare ? state.eye : 'confidence'));
     $('linesBtn').addEventListener('click', () => {
       state.gridLines = !state.gridLines;
       refreshChrome();
@@ -1640,7 +1684,7 @@
     });
     $('compareBtn').addEventListener('click', () => {
       state.compare = !state.compare;
-      if (state.compare) state.view = 'result';
+      if (state.compare) state.view = state.eye = 'result';
       layerDirty = true;
       refreshChrome();
       refreshStatus();
@@ -1796,6 +1840,7 @@
     }));
     $('nudgeReset').addEventListener('click', () => nudge(-state.nudge.x, -state.nudge.y));
     $('tipText').addEventListener('click', hideTip);
+    $('tipText').addEventListener('pointerdown', () => cancelAnimationFrame(tipScroll));
     $('about').addEventListener('toggle', (event) => {
       if (event.newState === 'open') { $('tipText').hidden = true; wakeMascot(0); } else hideTip();
     });
@@ -1805,36 +1850,44 @@
       $('gridBody').classList.toggle('open', open);
       $('gridBody').inert = !open;
     });
-    // «Precisión»: un clic parte cada celda en cuatro; mantenerlo 5 s enciende o apaga
-    // Precisión ×4 (experimental), y entonces el clic de soltar no cuenta.
-    const FINE_HOLD = 5000;
+    // Subdividir: ×2 parte cada celda en 2 × 2 con un clic; ×4 (experimental, 4 × 4) se enciende
+    // manteniéndolo 3 s, y entonces el clic de soltar no cuenta. Un clic en el que está encendido
+    // lo apaga.
+    const setFine = (fine, plus) => {
+      state.fine = fine;
+      state.finePlus = plus;
+      state.nudge = { x: 0, y: 0 };
+      processSource(false);
+    };
+    $('fine2').addEventListener('click', () => {
+      if (!state.source || state.busy) return;
+      const on = fineFactor() !== 2;
+      if (on) showTip(t('grid.fine.tip'));
+      else if (talking()) hideTip();
+      setFine(on, false);
+    });
+    const FINE_HOLD = 3000;
     let fineHold = 0, fineHeld = false;
-    const endFineHold = () => { clearTimeout(fineHold); $('fineToggle').classList.remove('holding'); };
-    $('fineToggle').addEventListener('pointerdown', (event) => {
-      if (event.button !== 0 || $('fineToggle').disabled) return;
+    const endFineHold = () => { clearTimeout(fineHold); $('fine4').classList.remove('holding'); };
+    $('fine4').addEventListener('pointerdown', (event) => {
       fineHeld = false;
-      $('fineToggle').classList.add('holding');
+      if (event.button !== 0 || $('fine4').disabled || fineFactor() === 4) return;
+      $('fine4').classList.add('holding');
       fineHold = setTimeout(() => {
         endFineHold();
         fineHeld = true;
-        // Encender ×4 enciende también «Precisión»; apagarlo deja la normal (cada celda en cuatro).
-        state.finePlus = !state.finePlus;
-        state.fine = true;
-        if (state.finePlus) { showTip(t('grid.fine.plus'), 'warn'); wakeMascot(8000); } else if (talking()) hideTip();
-        state.nudge = { x: 0, y: 0 };
-        processSource(false);
+        showTip(t('grid.fine.plus'), 'warn');
+        wakeMascot(8000);
+        setFine(true, true);
       }, FINE_HOLD);
     });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(type => $('fineToggle').addEventListener(type, endFineHold));
-    $('fineToggle').addEventListener('click', () => {
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(type => $('fine4').addEventListener(type, endFineHold));
+    $('fine4').addEventListener('click', () => {
       if (fineHeld) { fineHeld = false; return; }
       if (!state.source || state.busy) return;
-      state.fine = !state.fine;
-      if (!state.fine) state.finePlus = false;
-      if (state.fine) showTip(t('grid.fine.tip'));
-      else if (talking()) hideTip();
-      state.nudge = { x: 0, y: 0 };
-      processSource(false);
+      if (fineFactor() === 4) { if (talking()) hideTip(); setFine(false, false); return; }
+      // Un clic suelto no lo enciende: Chispa explica que hay que mantenerlo.
+      showTip(t('grid.fine.hold'));
     });
 
     $('swatches').addEventListener('click', (event) => {
@@ -1979,7 +2032,7 @@
     });
     $('playBtn').addEventListener('click', () => {
       stopPlay();
-      state.view = 'result';
+      state.view = state.eye = 'result';
       state.compare = false;
       const next = (i) => {
         state.step = i;

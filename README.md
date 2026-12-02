@@ -34,8 +34,9 @@ python -m http.server 8000
 Abre, arrastra o pega una imagen, o prueba uno de los dos demos (`demo/`, imágenes generadas
 con IA). La app detecta el grid sola, muestra el tamaño y la confianza, y avisa si la
 confianza es baja. En «Grid» se ajustan columnas y filas a mano, un joystick mueve la
-rejilla media celda hacia cada lado cuando las celdas caen en los bordes, y «Precisión»
-parte cada celda en cuatro para detalles que no caben en una celda, como la curva de un ojo. El comparador muestra cuánto
+rejilla media celda hacia cada lado cuando las celdas caen en los bordes, y «Subdividir»
+parte cada celda en 2 × 2 (×2) para detalles que no caben en una celda, como la curva de un ojo; ×4
+(4 × 4, experimental) se enciende manteniéndolo 3 s. El comparador muestra cuánto
 pesa el archivo abierto y el PNG del resultado, y «Exportar», cuánto baja. Las
 imágenes de más de 4 MP se reducen por un factor entero antes de procesarlas. La detección y
 la reconstrucción corren en un Web Worker (`worker.js`). Servida por http(s), la app se guarda

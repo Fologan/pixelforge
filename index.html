@@ -64,7 +64,6 @@
     <symbol id="i-bars" viewBox="0 0 20 20"><path stroke-width="2.6" d="M5 16.5V9 M10 16.5v-4.5 M15 16.5V3.5"/></symbol>
     <symbol id="i-grid" viewBox="0 0 20 20"><path d="M3.5 3.5h3v3h-3z M8.5 3.5h3v3h-3z M13.5 3.5h3v3h-3z M3.5 8.5h3v3h-3z M8.5 8.5h3v3h-3z M13.5 8.5h3v3h-3z M3.5 13.5h3v3h-3z M8.5 13.5h3v3h-3z M13.5 13.5h3v3h-3z"/></symbol>
     <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.37A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol>
-    <symbol id="i-fine" viewBox="0 0 20 20"><rect x="3.5" y="3.5" width="13" height="13" rx="1"/><path d="M10 3.5v13 M3.5 10h13"/></symbol>
     <symbol id="i-chev" viewBox="0 0 20 20"><path d="M6 12.5l4-4 4 4"/></symbol>
     <symbol id="i-play"viewBox="0 0 20 20"><path d="M6 4.5v11l9-5.5z"/></symbol>
     <symbol id="i-rotate" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 1.8-4.3 M3.8 3v3.5h3.5"/></symbol>
@@ -124,6 +123,7 @@
       </ul>
     </details>
     <a class="repo" href="https://github.com/Fologan/pixelforge" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-github" /></svg><span data-i18n="about.code">View the code on GitHub</span></a>
+    <div id="lastTip" class="last-tip" hidden><span data-i18n="about.lastTip">The last thing I said</span><p id="lastTipText"></p></div>
     <p class="credit" data-i18n="about.credit">Beta version.</p>
   </div>
 
@@ -132,7 +132,7 @@
       <div class="stage-bar needs-image">
         <p id="status" class="status" role="status" aria-live="polite"></p>
         <button id="eyeBtn" class="btn icon ghost needs-result" type="button" aria-pressed="false" aria-label="Show original" title="Show original" data-i18n-aria-label="view.eye" data-i18n-title="view.eye"><svg class="i"><use href="#i-eye" /></svg></button>
-        <button id="linesBtn" class="btn icon ghost needs-result" type="button" aria-pressed="true" aria-label="Grid over the original" title="Grid over the original" data-i18n-aria-label="view.grid" data-i18n-title="view.grid"><svg class="i"><use href="#i-grid" /></svg></button>
+        <button id="linesBtn" class="btn icon ghost needs-result" type="button" aria-pressed="false" aria-label="Grid lines" title="Grid lines" data-i18n-aria-label="view.grid" data-i18n-title="view.grid"><svg class="i"><use href="#i-grid" /></svg></button>
         <button id="confBtn" class="btn icon ghost needs-result" type="button" aria-pressed="false" aria-label="Confidence" title="Confidence" data-i18n-aria-label="view.confidence" data-i18n-title="view.confidence"><svg class="i"><use href="#i-bars" /></svg></button>
         <button id="compareBtn" class="btn ghost needs-result" type="button" aria-pressed="false" title="Compare original and result" data-i18n-title="compare.title"><svg class="i"><use href="#i-compare" /></svg><span class="label" data-i18n="compare">Compare</span></button>
       </div>
@@ -225,7 +225,10 @@
               </div>
               <div class="grid-row">
                 <button id="detectBtn" class="btn" type="button" title="Detect the grid again" data-i18n-title="grid.detect.title"><svg class="i"><use href="#i-detect" /></svg><span class="label" data-i18n="grid.detect">Detect</span></button>
-                <button id="fineToggle" class="btn" type="button" aria-pressed="false" title="Split every cell in four" data-i18n-title="grid.fine.title"><svg class="i"><use href="#i-fine" /></svg><span class="label" data-i18n="grid.fine">Precision</span><b class="plus" aria-hidden="true">×4</b></button>
+                <div class="fine-seg" role="group" aria-label="Subdivide cells" title="×2: each cell into 2 × 2. ×4: hold 3 s (experimental)" data-i18n-aria-label="grid.fine" data-i18n-title="grid.fine.title">
+                  <button id="fine2" class="btn" type="button" aria-pressed="false">×2</button>
+                  <button id="fine4" class="btn" type="button" aria-pressed="false">×4</button>
+                </div>
               </div>
             </div>
           </div>
