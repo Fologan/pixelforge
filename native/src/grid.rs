@@ -1547,6 +1547,19 @@ pub fn detect_grid(rgba: &[u8], width: usize, height: usize) -> Grid {
             }
         }
     }
+    // Celdas más de tres veces más largas que anchas no salen de un pixel art real: el eje
+    // menos seguro toma el paso del más seguro y se cuenta como rejilla uniforme (igual que grid.js).
+    if skew(cx.count, cy.count) > 3f64.ln() {
+        if prob_x >= prob_y {
+            let step = width as f64 / cx.count as f64;
+            cy.count = ((height as f64 / step).round() as usize).max(1);
+            cy.cuts = None;
+        } else {
+            let step = height as f64 / cy.count as f64;
+            cx.count = ((width as f64 / step).round() as usize).max(1);
+            cx.cuts = None;
+        }
+    }
     Grid {
         cols: cx.count,
         rows: cy.count,

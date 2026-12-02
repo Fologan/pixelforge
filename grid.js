@@ -943,7 +943,8 @@ const PixelForgeGrid = (() => {
     const ay = analyzeAxis(sourcesFor(yChannels, transpose(quantized, width, height)), height, width, sat, 'y', notched);
     const [pickX, pickY] = options.joint === false ? [ax.candidates[0], ay.candidates[0]] : jointPick(ax.candidates, ay.candidates);
     let axes = { x: finishAxis(ax, pickX, options), y: finishAxis(ay, pickY, options) };
-    const confidence = round(Math.min(axisConfidence(axes.x), axisConfidence(axes.y)), 3);
+    const confX = axisConfidence(axes.x), confY = axisConfidence(axes.y);
+    const confidence = round(Math.min(confX, confY), 3);
     // Con confianza baja y celdas muy distintas entre ejes (lo normal en una imagen sin
     // rejilla, como una captura de un dibujo liso), se repite la elección con un premio
     // fuerte a las celdas cuadradas: si no, el resultado sale estirado.
@@ -956,6 +957,15 @@ const PixelForgeGrid = (() => {
         const next = { x: finishAxis(ax, sx, options), y: finishAxis(ay, sy, options) };
         if (skew(next) < SKEW) { axes = next; squared = true; }
       }
+    }
+    // Celdas más de tres veces más largas que anchas no salen de un pixel art real (ninguno de
+    // los casos de prueba pasa de 3:1): pasa con renders lisos, aun con confianza media. Ahí el
+    // eje menos seguro toma el paso del más seguro y se cuenta como rejilla uniforme.
+    if (options.joint !== false && options.squareBeta !== 0 && skew(axes) > Math.log(3)) {
+      const keep = confX >= confY ? 'x' : 'y', other = keep === 'x' ? 'y' : 'x';
+      const a = other === 'x' ? ax : ay, count = Math.max(1, Math.round(a.length / axes[keep].step)), step = a.length / count;
+      axes = { ...axes, [other]: { count, step, cuts: null, counting: { count, warped: null }, pick: { src: 'square', step, score: 0, prob: 0 }, candidates: a.candidates, drift: false } };
+      squared = true;
     }
     return {
       cols: axes.x.count, rows: axes.y.count, stepX: axes.x.step, stepY: axes.y.step,

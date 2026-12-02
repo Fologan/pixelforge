@@ -232,3 +232,19 @@ test('una imagen lisa sin rejilla no sale estirada: con confianza baja las celda
   assert.ok(g.squared);
   assert.ok(Math.abs(Math.log(g.stepX / g.stepY)) < Math.log(1.1), `celdas de ${g.stepX} × ${g.stepY}`);
 });
+
+test('celdas más de tres veces más largas que anchas se igualan al paso del eje más seguro', () => {
+  // Bloques de color al azar de 8 × 2 px: la rejilla se detecta con celdas de 4:1, una
+  // proporción que no sale de un pixel art real (pasa con renders lisos).
+  const W = 320, H = 240, rgba = new Uint8ClampedArray(W * H * 4), rnd = random(7);
+  const colors = Array.from({ length: (W / 8) * (H / 2) }, () => [rnd() * 255, rnd() * 255, rnd() * 255]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = colors[Math.floor(y / 2) * (W / 8) + Math.floor(x / 8)], i = (y * W + x) * 4;
+    rgba[i] = c[0]; rgba[i + 1] = c[1]; rgba[i + 2] = c[2]; rgba[i + 3] = 255;
+  }
+  const before = detectGrid(rgba, W, H, { squareBeta: 0 });
+  assert.ok(before.stepX / before.stepY > 3, `el caso ya no reproduce el estiramiento (${before.stepX} × ${before.stepY})`);
+  const g = detectGrid(rgba, W, H);
+  assert.ok(g.squared);
+  assert.ok(Math.abs(Math.log(g.stepX / g.stepY)) < Math.log(1.1), `celdas de ${g.stepX} × ${g.stepY}`);
+});
