@@ -44,7 +44,7 @@ para usarse sin conexión (`sw.js`). El botón «Beta» muestra la versión y el
 commits, que se lee de la API de GitHub solo al abrirlo.
 
 La interfaz está en inglés por defecto y también en español, portugués, japonés y chino
-(«Acerca de» → idioma). Los textos están en `i18n.js`.
+(se elige en la ventana de Chispa, la mascota). Los textos están en `i18n.js`.
 
 Sobre el resultado: inspeccionar una celda (su color, su token y el voto por capas), pintar,
 proteger (la celda conserva su color y sale del voto), borrar retoques y encuadrar (mover,

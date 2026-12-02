@@ -497,7 +497,9 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 .land-bubble p { margin: 0; color: #c9cbd0; }
 .land-bubble .land-say-title { margin-bottom: 6px; font-size: 21px; font-weight: 700; color: var(--text); }
 .land-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.land-steps button { min-height: 44px; padding: 8px; border: 2px solid var(--line); background: transparent; font-weight: 600; cursor: pointer; }
+.land-steps button { position: relative; min-height: 44px; padding: 8px; border: 2px solid var(--line); background: transparent; font-weight: 600; cursor: pointer; }
+/* Cuánto falta para que el carrusel pase al siguiente paso. */
+.land-steps button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--p, 0) * 100%); background: var(--ember); }
 .land-steps button:hover { border-color: var(--flame); }
 .land-steps button[aria-pressed="true"] { background: var(--flame); border-color: var(--flame); color: var(--bg); }
 .land-palette { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -523,14 +525,16 @@ h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
 @media (max-width: 760px) {
   .land-block { padding-top: 64px; }
   .land-lead { font-size: 16px; margin-bottom: 28px; }
-  .land-demo { gap: 24px; }
+  .land-demo { gap: 14px; }
   /* En el teléfono Chispa habla antes de la imagen. */
   .land-side { display: contents; }
   .land-say { order: -1; gap: 12px; }
-  .land-figure { flex-basis: 100%; }
-  .chispa.big { width: 60px; height: 70px; }
-  .land-bubble { padding: 14px 16px; font-size: 15px; }
-  .land-bubble .land-say-title { font-size: 19px; }
+  /* Chispa, la imagen y los pasos caben juntos en la pantalla del teléfono. */
+  .land-figure { flex: 0 0 auto; width: min(100%, 44svh); margin-inline: auto; }
+  .chispa.big { width: 48px; height: 56px; }
+  .land-bubble { padding: 10px 14px; font-size: 14px; line-height: 1.45; }
+  .land-bubble .land-say-title { margin-bottom: 2px; font-size: 17px; }
+  .land-steps button { min-height: 40px; padding: 6px; font-size: 14px; }
   .land-steps, .land-palette, .land-note { flex-basis: 100%; }
   .land-chat { gap: 14px; font-size: 15px; }
   .land-chat .ask { max-width: 300px; padding: 10px 14px; }

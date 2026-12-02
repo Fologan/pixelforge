@@ -3,13 +3,20 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Pixel Forge · Turn any image into real pixel art, free in your browser</title>
-  <meta name="description" content="Fix AI pixel art and convert images into real pixel art: Pixel Forge detects the grid, leaves one pixel per cell and reduces the palette. Free, open source, works offline, nothing is uploaded." />
+  <title>Pixel Forge · Convert and fix pixel art for your games, free</title>
+  <meta name="description" content="Fix AI pixel art, turn images into real pixel art and compress your game assets: Pixel Forge detects the grid, leaves one pixel per cell and reduces the palette. Free, local, open source and works offline." />
+  <!-- pages:head (lo escribe tools/pages.js) -->
   <link rel="canonical" href="https://pixel.fologan.com/" />
+  <link rel="alternate" hreflang="en" href="https://pixel.fologan.com/" />
+  <link rel="alternate" hreflang="es" href="https://pixel.fologan.com/es/" />
+  <link rel="alternate" hreflang="pt-BR" href="https://pixel.fologan.com/pt/" />
+  <link rel="alternate" hreflang="ja" href="https://pixel.fologan.com/ja/" />
+  <link rel="alternate" hreflang="zh-CN" href="https://pixel.fologan.com/zh/" />
+  <link rel="alternate" hreflang="x-default" href="https://pixel.fologan.com/" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://pixel.fologan.com/" />
-  <meta property="og:title" content="Pixel Forge · Turn any image into real pixel art" />
-  <meta property="og:description" content="Fix AI pixel art: detect the grid, one pixel per cell, a clean palette and tiny PNG files. Free and in your browser." />
+  <meta property="og:title" content="Pixel Forge · Convert and fix pixel art for your games, free" />
+  <meta property="og:description" content="Fix AI pixel art, turn images into real pixel art and compress your game assets: Pixel Forge detects the grid, leaves one pixel per cell and reduces the palette. Free, local, open source and works offline." />
   <meta name="twitter:card" content="summary" />
   <script type="application/ld+json">
   {
@@ -19,26 +26,54 @@
         "@type": "WebApplication",
         "name": "Pixel Forge",
         "url": "https://pixel.fologan.com/",
-        "description": "Converts images that imitate pixel art into real pixel art: grid detection, one pixel per cell and a reduced palette, all in the browser.",
+        "inLanguage": "en",
+        "description": "Fix AI pixel art, turn images into real pixel art and compress your game assets: Pixel Forge detects the grid, leaves one pixel per cell and reduces the palette. Free, local, open source and works offline.",
         "applicationCategory": "DesignApplication",
         "operatingSystem": "Any (web browser)",
         "browserRequirements": "Requires JavaScript",
         "isAccessibleForFree": true,
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
         "license": "https://opensource.org/licenses/MIT",
         "codeRepository": "https://github.com/Fologan/pixelforge"
       },
       {
         "@type": "FAQPage",
+        "inLanguage": "en",
         "mainEntity": [
-          { "@type": "Question", "name": "Can it fix pixel art made with AI?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. AI draws pixels of different sizes and blends colors; Pixel Forge finds the real grid and leaves one color per cell." } },
-          { "@type": "Question", "name": "Are my images uploaded anywhere?", "acceptedAnswer": { "@type": "Answer", "text": "No. Everything runs inside your browser, even offline. Your image never leaves your device." } },
-          { "@type": "Question", "name": "What does it open and export? How much does it cost?", "acceptedAnswer": { "@type": "Answer", "text": "It opens PNG, JPEG, WebP and GIF, and exports PNG at 1× or scaled up without smoothing. It is free and open source under the MIT license." } }
+          {
+            "@type": "Question",
+            "name": "Can it fix pixel art made with AI?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "That's what I was made for. AI draws pixels of different sizes and blends colors; I find the real grid and leave one color per cell."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Are my images uploaded anywhere?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. I work inside your browser, even offline. Your image never leaves your device."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What does it open and export? How much does it cost?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "I open PNG, JPEG, WebP and GIF, and export PNG at 1× or scaled up without smoothing. It's free and open source, MIT license."
+            }
+          }
         ]
       }
     ]
   }
   </script>
+  <!-- /pages:head -->
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#1b1c1f" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -74,7 +109,7 @@
     <button id="openBtn" class="btn primary" type="button" title="Open an image. You can also drag or paste one." data-i18n-title="open.title"><svg class="i"><use href="#i-open" /></svg><span class="label" data-i18n="open">Open</span></button>
     <input id="fileInput" type="file" accept="image/*" hidden />
     <span class="grow"></span>
-    <div id="tip" class="tip" role="status"><p id="tipText" class="tip-bubble" hidden></p><button id="mascotBtn" class="mascot" type="button" popovertarget="about" aria-label="Help, language and more" title="Help, language and more" data-i18n-title="mascot.title" data-i18n-aria-label="mascot.title"><canvas id="mascot" width="12" height="14" role="img" aria-label="Spark, the Pixel Forge mascot" data-i18n-aria-label="mascot.alt"></canvas></button></div>
+    <div id="tip" class="tip" role="status"><p id="tipText" class="tip-bubble" hidden></p><button id="mascotBtn" class="mascot" type="button" popovertarget="about" aria-label="Help, language and more" title="Help, language and more" data-i18n-title="mascot.title" data-i18n-aria-label="mascot.title"><canvas id="mascot" width="12" height="14" role="img" aria-label="Chispa, the Pixel Forge mascot" data-i18n-aria-label="mascot.alt"></canvas></button></div>
     <button id="exportBtn" class="btn" type="button" popovertarget="exportMenu" disabled><svg class="i"><use href="#i-down" /></svg><span class="label" data-i18n="export">Export</span></button>
   </header>
 
@@ -131,7 +166,7 @@
     <section class="stage" aria-label="Canvas" data-i18n-aria-label="stage">
       <div class="stage-bar needs-image">
         <p id="status" class="status" role="status" aria-live="polite"></p>
-        <button id="eyeBtn" class="btn icon ghost needs-result" type="button" aria-pressed="false" aria-label="Show original" title="Show original" data-i18n-aria-label="view.eye" data-i18n-title="view.eye"><svg class="i"><use href="#i-eye" /></svg></button>
+        <button id="eyeBtn" class="btn icon ghost needs-result" type="button" aria-pressed="false" aria-label="Show the original" title="Show the original" data-i18n-aria-label="view.eye" data-i18n-title="view.eye"><svg class="i"><use href="#i-eye" /></svg></button>
         <button id="linesBtn" class="btn icon ghost needs-result" type="button" aria-pressed="false" aria-label="Grid lines" title="Grid lines" data-i18n-aria-label="view.grid" data-i18n-title="view.grid"><svg class="i"><use href="#i-grid" /></svg></button>
         <button id="confBtn" class="btn icon ghost needs-result" type="button" aria-pressed="false" aria-label="Confidence" title="Confidence" data-i18n-aria-label="view.confidence" data-i18n-title="view.confidence"><svg class="i"><use href="#i-bars" /></svg></button>
         <button id="compareBtn" class="btn ghost needs-result" type="button" aria-pressed="false" title="Compare original and result" data-i18n-title="compare.title"><svg class="i"><use href="#i-compare" /></svg><span class="label" data-i18n="compare">Compare</span></button>
@@ -338,8 +373,8 @@
   <!-- Landing: explica la app al bajar. Chispa narra los pasos y recibe pedidos en lenguaje natural. -->
   <div class="landing" id="landing">
     <section class="land-block" aria-labelledby="landTitle">
-      <h2 id="landTitle" class="land-h" data-i18n="land.title">How Spark turns an image into pixel art</h2>
-      <p class="land-lead" data-i18n="land.lead">Pixel Forge fixes fake pixel art: the kind AI makes, the kind that was scaled badly, the kind that went through JPEG. It all happens in your browser, free, without uploading anything.</p>
+      <h2 id="landTitle" class="land-h" data-i18n="land.title">Fix your pixel art and make assets for your games</h2>
+      <p class="land-lead" data-i18n="land.lead">Pixel Forge fixes fake pixel art (the kind AI makes, the kind that was scaled badly, the kind that went through JPEG) and leaves it clean and light for your game. It all happens in your browser: free and local.</p>
       <div class="land-demo">
         <figure class="land-figure" data-step="0">
           <img class="src" src="landing/space.webp" width="640" height="640" loading="lazy" alt="Original space scene, smooth with gradients" data-i18n-alt="land.alt.source" />
@@ -369,7 +404,7 @@
     </section>
 
     <section class="land-block" aria-labelledby="landFaq">
-      <h2 id="landFaq" class="land-h2" data-i18n="land.faq">People asked Spark</h2>
+      <h2 id="landFaq" class="land-h2" data-i18n="land.faq">People asked Chispa</h2>
       <div class="land-chat">
         <p class="ask" data-i18n="land.q1">Can it fix pixel art made with AI?</p>
         <div class="reply"><canvas class="chispa" width="12" height="14" aria-hidden="true"></canvas><p data-i18n="land.a1">That's what I was made for. AI draws pixels of different sizes and blends colors; I find the real grid and leave one color per cell.</p></div>
@@ -383,7 +418,7 @@
     <section class="land-block" aria-labelledby="landWish">
       <div class="land-wish">
         <div class="land-wish-copy">
-          <h2 id="landWish" class="land-h2" data-i18n="land.wish">Tell Spark what you want</h2>
+          <h2 id="landWish" class="land-h2" data-i18n="land.wish">Tell Chispa what you want</h2>
           <p data-i18n="land.wish.lead">No code needed. Write the idea the way you'd tell someone and it goes in as a prompt request; Pixel Forge's agents turn it into code.</p>
         </div>
         <div class="land-wish-form">

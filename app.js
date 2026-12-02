@@ -6,9 +6,13 @@
   const $ = (id) => document.getElementById(id);
 
   // ---- Idioma de la interfaz: inglés por defecto; la elección se recuerda entre visitas ----
+  // Las páginas de cada idioma (/es/, /pt/…, las escribe tools/pages.js) empiezan en su idioma
+  // y viven un nivel abajo: ROOT lleva a los archivos de la raíz.
   const LANG_KEY = 'pixelforge.lang';
+  let ROOT = document.documentElement.dataset.root || '';
   let lang = 'en';
-  try { const saved = localStorage.getItem(LANG_KEY); if (I18N.STRINGS[saved]) lang = saved; } catch {}
+  if (I18N.STRINGS[document.documentElement.dataset.lang]) lang = document.documentElement.dataset.lang;
+  else try { const saved = localStorage.getItem(LANG_KEY); if (I18N.STRINGS[saved]) lang = saved; } catch {}
   // Texto de la clave en el idioma actual, con {variables}; si falta, el inglés.
   function t(key, vars) {
     const text = I18N.STRINGS[lang][key] ?? I18N.STRINGS.en[key] ?? key;
@@ -124,7 +128,7 @@
     const runHere = (request) => Core.detectAndReconstruct(PixelForgeGrid, request);
     function spawn() {
       try {
-        worker = new Worker('worker.js');
+        worker = new Worker(ROOT + 'worker.js');
         worker.onmessage = (event) => {
           if (!pending || event.data.id !== pending.id) return;
           const { resolve } = pending;
@@ -334,7 +338,7 @@
   async function loadDemo(name) {
     showStatus(escapeHtml(t('busy')));
     try {
-      const response = await fetch(`demo/${name}.png`);
+      const response = await fetch(`${ROOT}demo/${name}.png`);
       if (!response.ok) throw new Error(String(response.status));
       await loadBlob(await response.blob(), 'demo-' + name);
     } catch {
@@ -1489,7 +1493,10 @@
     const { commits, total } = changelog;
     const date = (c) => new Date(c.commit.committer.date).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
     $('logVersion').textContent = t('log.version', { n: total, sha: commits[0].sha.slice(0, 7), date: date(commits[0]) });
+    // Los commits de mantenimiento (con la línea «Changelog: skip») no se listan; los demás
+    // conservan su número.
     $('logList').innerHTML = commits.map((c, i) => {
+      if (/^Changelog: skip$/m.test(c.commit.message)) return '';
       const { title, body } = commitText(c.commit.message);
       return `<li><span class="when">#${total - i} · ${c.sha.slice(0, 7)} · ${date(c)}</span><span class="title">${escapeHtml(title)}</span>${body ? `<p>${escapeHtml(body)}</p>` : ''}</li>`;
     }).join('');
@@ -2066,6 +2073,11 @@
     langSelect.addEventListener('change', () => {
       lang = langSelect.value;
       try { localStorage.setItem(LANG_KEY, lang); } catch {}
+      // La dirección pasa a la página del idioma sin recargar, para no perder la imagen abierta.
+      const base = new URL(ROOT || './', location.href);
+      const page = new URL(lang === 'en' ? './' : `${lang}/`, base);
+      history.replaceState(null, '', page.pathname + location.search + location.hash);
+      ROOT = lang === 'en' ? '' : '../';
       applyLanguage();
       renderChangelog();
       refresh();
@@ -2075,17 +2087,38 @@
 
     // Landing: cada paso cambia la imagen y lo que dice Chispa; el pedido abre una issue de
     // GitHub con la plantilla de prompt request y la idea ya escrita.
-    $('landSteps').addEventListener('click', (event) => {
-      const b = event.target.closest('[data-step]');
-      if (!b) return;
-      const n = b.dataset.step;
+    const landButtons = [...$('landSteps').querySelectorAll('[data-step]')];
+    let landStep = 0;
+    const setLandStep = (n) => {
+      landStep = n;
       document.querySelector('.land-figure').dataset.step = n;
-      $('landSteps').querySelectorAll('[data-step]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      landButtons.forEach((x, i) => { x.setAttribute('aria-pressed', String(i === n)); x.style.setProperty('--p', 0); });
       for (const [id, part] of [['landTag', 'tag'], ['landSayTitle', 'title'], ['landSayLine', 'line']]) {
         $(id).dataset.i18n = `land.step${n}.${part}`;
         $(id).textContent = t($(id).dataset.i18n);
       }
+    };
+    // Carrusel: los pasos avanzan solos mientras el demo está a la vista; una barra en el paso
+    // activo muestra cuánto falta. Elegir un paso sigue desde ahí. Con movimiento reducido no
+    // avanza solo.
+    const LAND_STEP_MS = 4500;
+    let landElapsed = 0, landVisible = false;
+    $('landSteps').addEventListener('click', (event) => {
+      const b = event.target.closest('[data-step]');
+      if (!b) return;
+      landElapsed = 0;
+      setLandStep(Number(b.dataset.step));
     });
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      new IntersectionObserver(([entry]) => { landVisible = entry.isIntersecting; }, { threshold: 0.5 })
+        .observe(document.querySelector('.land-figure'));
+      setInterval(() => {
+        if (!landVisible || document.hidden) return;
+        landElapsed += 100;
+        if (landElapsed >= LAND_STEP_MS) { landElapsed = 0; setLandStep((landStep + 1) % landButtons.length); return; }
+        landButtons[landStep].style.setProperty('--p', landElapsed / LAND_STEP_MS);
+      }, 100);
+    }
     $('wishText').addEventListener('input', () => {
       const idea = $('wishText').value.trim();
       const url = new URL('https://github.com/Fologan/pixelforge/issues/new?template=prompt-request.yml');
@@ -2113,6 +2146,6 @@
 
   // Modo sin conexión (sw.js). Los navegadores solo lo permiten servido por http(s).
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register(ROOT + 'sw.js').catch(() => {});
   }
 })();

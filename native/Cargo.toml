@@ -2,7 +2,7 @@
 name = "pixelforge"
 version = "0.1.0"
 edition = "2021"
-description = "Port nativo de grid.js (detectGrid + reconstruct) para el benchmark"
+description = "Port nativo de la detección y la reconstrucción de grid.js"
 license = "MIT"
 
 [[bin]]

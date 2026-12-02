@@ -4,8 +4,8 @@
 
 **Autor:** Carlos C. Montero
 **Fecha:** 26 de abril de 2026
-**Versión:** 1.0 (especificación pre-implementación)
-**Repositorio:** fologan.com
+**Versión:** 1.0
+**Sitio web:** fologan.com
 
 ---
 
@@ -380,4 +380,4 @@ Esto convierte a Pixel Forge en algo más que un editor de pixel art: en un **fr
 
 ---
 
-*Documento de especificación pre-implementación, abril 2026. Carlos C. Montero · fologan.com*
+*Documento de especificación, abril 2026. Carlos C. Montero · fologan.com*

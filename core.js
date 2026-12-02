@@ -135,7 +135,7 @@ const PixelForgeCore = (() => {
 
   // Vecinos en orden circular: NW, N, NE, E, SE, S, SW, W.
   const RING = [[-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1]];
-  // Umbrales de contraste entre tokens, en unidades de hslDistance. Sin calibrar con benchmark.
+  // Umbrales de contraste entre tokens, en unidades de hslDistance. Sin calibrar.
   const ACCENT_STRONG = 16;
   const ACCENT_BLEND = 8;
 

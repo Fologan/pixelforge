@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="es" data-lang="es" data-root="../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pixel Forge · Convierte y mejora tu pixel art para tus juegos, gratis</title>
+  <meta name="description" content="Arregla el pixel art hecho con IA, convierte imágenes en pixel art real y comprime los assets de tu juego: Pixel Forge detecta la rejilla, deja un pixel por celda y reduce la paleta. Gratis, local, de código abierto y funciona sin conexión." />
+  <!-- pages:head (lo escribe tools/pages.js) -->
+  <link rel="canonical" href="https://pixel.fologan.com/es/" />
+  <link rel="alternate" hreflang="en" href="https://pixel.fologan.com/" />
+  <link rel="alternate" hreflang="es" href="https://pixel.fologan.com/es/" />
+  <link rel="alternate" hreflang="pt-BR" href="https://pixel.fologan.com/pt/" />
+  <link rel="alternate" hreflang="ja" href="https://pixel.fologan.com/ja/" />
+  <link rel="alternate" hreflang="zh-CN" href="https://pixel.fologan.com/zh/" />
+  <link rel="alternate" hreflang="x-default" href="https://pixel.fologan.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://pixel.fologan.com/es/" />
+  <meta property="og:title" content="Pixel Forge · Convierte y mejora tu pixel art para tus juegos, gratis" />
+  <meta property="og:description" content="Arregla el pixel art hecho con IA, convierte imágenes en pixel art real y comprime los assets de tu juego: Pixel Forge detecta la rejilla, deja un pixel por celda y reduce la paleta. Gratis, local, de código abierto y funciona sin conexión." />
+  <meta name="twitter:card" content="summary" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "Pixel Forge",
+        "url": "https://pixel.fologan.com/es/",
+        "inLanguage": "es",
+        "description": "Arregla el pixel art hecho con IA, convierte imágenes en pixel art real y comprime los assets de tu juego: Pixel Forge detecta la rejilla, deja un pixel por celda y reduce la paleta. Gratis, local, de código abierto y funciona sin conexión.",
+        "applicationCategory": "DesignApplication",
+        "operatingSystem": "Any (web browser)",
+        "browserRequirements": "Requires JavaScript",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "license": "https://opensource.org/licenses/MIT",
+        "codeRepository": "https://github.com/Fologan/pixelforge"
+      },
+      {
+        "@type": "FAQPage",
+        "inLanguage": "es",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "¿Sirve para arreglar pixel art hecho con IA?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Para eso nací. Las IA dibujan pixeles de tamaños distintos y mezclan colores; yo encuentro la rejilla real y dejo un color por celda."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Mis imágenes se suben a algún lado?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Trabajo dentro de tu navegador, incluso sin conexión. Tu imagen nunca sale de tu dispositivo."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Qué abre y qué exporta? ¿Cuánto cuesta?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Abro PNG, JPEG, WebP y GIF, y exporto PNG a 1× o ampliado sin suavizar. Es gratis y de código abierto, licencia MIT."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <!-- /pages:head -->
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#1b1c1f" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../app.css" />
+</head>
+<body class="is-empty">
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-open" viewBox="0 0 20 20"><path d="M2.5 5.5h5l1.5 2h8.5v8h-15z M10 9.5v4.5 M7.8 11.7 10 9.5l2.2 2.2"/></symbol>
+    <symbol id="i-down" viewBox="0 0 20 20"><path d="M10 3v9.5 M6 8.5l4 4 4-4 M3.5 16.5h13"/></symbol>
+    <symbol id="i-inspect" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5"/><path d="M12.2 12.2 17 17"/></symbol>
+    <symbol id="i-paint" viewBox="0 0 20 20"><path d="M3.5 16.5l1-4 8.5-8.5 3 3-8.5 8.5z M11.5 5.5l3 3"/></symbol>
+    <symbol id="i-erase" viewBox="0 0 20 20"><path d="M8 16.5 3.5 12 11 4.5l5.5 5.5-6.5 6.5z M8 16.5h8.5 M6.5 9l5 5"/></symbol>
+    <symbol id="i-protect" viewBox="0 0 20 20"><rect x="4" y="9" width="12" height="8" rx="1"/><path d="M6.5 9V6.5a3.5 3.5 0 0 1 7 0V9"/></symbol>
+    <symbol id="i-frame" viewBox="0 0 20 20"><path d="M10 2.5v15 M2.5 10h15 M10 2.5 7.8 4.7 M10 2.5l2.2 2.2 M10 17.5l-2.2-2.2 M10 17.5l2.2-2.2 M2.5 10l2.2-2.2 M2.5 10l2.2 2.2 M17.5 10l-2.2-2.2 M17.5 10l-2.2 2.2"/></symbol>
+    <symbol id="i-compare" viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="1"/><path d="M10 2v16"/></symbol>
+    <symbol id="i-detect" viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-1.8-4.3 M16.2 3v3.5h-3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12 M4 10h12"/></symbol>
+    <symbol id="i-more" viewBox="0 0 20 20"><path d="M4.5 10h.1 M10 10h.1 M15.5 10h.1"/></symbol>
+    <symbol id="i-close" viewBox="0 0 20 20"><path d="M5 5l10 10 M15 5 5 15"/></symbol>
+    <symbol id="i-link" viewBox="0 0 20 20"><path d="M8 12l4-4 M9 5.5l1.5-1.5a3 3 0 0 1 4.5 4.5L13.5 10 M11 14.5 9.5 16A3 3 0 0 1 5 11.5L6.5 10"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 20 20"><path d="M2 10s3-5.5 8-5.5 8 5.5 8 5.5-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.5"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 20 20"><path d="M2 10s3-5.5 8-5.5 8 5.5 8 5.5-3 5.5-8 5.5S2 10 2 10z M3.5 16.5l13-13"/><circle cx="10" cy="10" r="2.5"/></symbol>
+    <symbol id="i-bars" viewBox="0 0 20 20"><path stroke-width="2.6" d="M5 16.5V9 M10 16.5v-4.5 M15 16.5V3.5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 20 20"><path d="M3.5 3.5h3v3h-3z M8.5 3.5h3v3h-3z M13.5 3.5h3v3h-3z M3.5 8.5h3v3h-3z M8.5 8.5h3v3h-3z M13.5 8.5h3v3h-3z M3.5 13.5h3v3h-3z M8.5 13.5h3v3h-3z M13.5 13.5h3v3h-3z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.37A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 20 20"><path d="M6 12.5l4-4 4 4"/></symbol>
+    <symbol id="i-play"viewBox="0 0 20 20"><path d="M6 4.5v11l9-5.5z"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 1.8-4.3 M3.8 3v3.5h3.5"/></symbol>
+  </svg>
+
+  <header class="bar">
+    <h1 class="brand"><a class="home" href="./" title="Empezar de nuevo: descarta la imagen y los retoques" data-i18n-title="home"><canvas id="wordmark" width="64" height="8" aria-hidden="true"></canvas><span class="sr-only">Pixel Forge</span></a><button id="betaBtn" class="beta" type="button" popovertarget="changelog" title="Versión e historial de cambios" data-i18n-title="log.button">Beta</button></h1>
+    <button id="openBtn" class="btn primary" type="button" title="Abrir una imagen. También puedes arrastrarla o pegarla." data-i18n-title="open.title"><svg class="i"><use href="#i-open" /></svg><span class="label" data-i18n="open">Abrir</span></button>
+    <input id="fileInput" type="file" accept="image/*" hidden />
+    <span class="grow"></span>
+    <div id="tip" class="tip" role="status"><p id="tipText" class="tip-bubble" hidden></p><button id="mascotBtn" class="mascot" type="button" popovertarget="about" aria-label="Ayuda, idioma y más" title="Ayuda, idioma y más" data-i18n-title="mascot.title" data-i18n-aria-label="mascot.title"><canvas id="mascot" width="12" height="14" role="img" aria-label="Chispa, la mascota de Pixel Forge" data-i18n-aria-label="mascot.alt"></canvas></button></div>
+    <button id="exportBtn" class="btn" type="button" popovertarget="exportMenu" disabled><svg class="i"><use href="#i-down" /></svg><span class="label" data-i18n="export">Exportar</span></button>
+  </header>
+
+  <div id="exportMenu" class="menu" popover>
+    <button type="button" class="menu-item" data-export="png">PNG <small id="exportSize"></small></button>
+    <div class="menu-item split">
+      <button type="button" data-export="png-scaled" data-i18n="export.pngScaled">PNG ampliado</button>
+      <div class="seg mini" role="radiogroup" aria-label="Escala" data-i18n-aria-label="export.scale">
+        <button type="button" role="radio" data-scale="2" aria-checked="false">×2</button>
+        <button type="button" role="radio" data-scale="4" aria-checked="false">×4</button>
+        <button type="button" role="radio" data-scale="8" aria-checked="true">×8</button>
+        <button type="button" role="radio" data-scale="16" aria-checked="false">×16</button>
+      </div>
+    </div>
+    <button type="button" class="menu-item" data-export="hex" data-i18n="export.hex">Paleta .hex</button>
+    <details class="menu-more">
+      <summary class="menu-item" data-i18n="export.more">Más formatos</summary>
+      <button type="button" class="menu-item" data-export="svg">SVG</button>
+      <button type="button" class="menu-item" data-export="json" data-i18n="export.json">JSON del modelo</button>
+    </details>
+  </div>
+
+  <div id="changelog" class="sheet log" popover>
+    <h2>Pixel Forge beta</h2>
+    <p id="logVersion" class="log-version"></p>
+    <ol id="logList" class="log-list"></ol>
+  </div>
+
+  <div id="about" class="sheet" popover>
+    <label class="lang"><span data-i18n="about.language">Idioma</span><select id="langSelect"></select></label>
+    <h2>Pixel Forge</h2>
+    <ul class="facts">
+      <li data-i18n="about.private">La imagen no sale de tu dispositivo.</li>
+      <li data-i18n="about.offline">Funciona sin conexión.</li>
+    </ul>
+    <details class="fold">
+      <summary data-i18n="about.help">Ayuda</summary>
+      <ul class="help">
+        <li data-i18n-html="help.open"><b>Abrir:</b> también arrastrar o pegar.</li>
+        <li data-i18n-html="help.compare"><b>Comparar:</b> arrastra el divisor.</li>
+        <li data-i18n-html="help.zoom"><b>Zoom:</b> el slider de la esquina o la rueda del ratón; arrastra para moverte.</li>
+        <li data-i18n-html="help.frame"><b>Encuadre:</b> arrastra, rueda o pellizco; se aplica al salir.</li>
+        <li data-i18n-html="help.paint"><b>Pintar</b> usa el color elegido en Colores.</li>
+        <li data-i18n-html="help.protect"><b>Proteger</b> fija el color de la celda.</li>
+        <li data-i18n-html="help.erase"><b>Borrar</b> quita retoques y protección.</li>
+      </ul>
+    </details>
+    <a class="repo" href="https://github.com/Fologan/pixelforge" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-github" /></svg><span data-i18n="about.code">Ver el código en GitHub</span></a>
+    <div id="lastTip" class="last-tip" hidden><span data-i18n="about.lastTip">Lo último que dije</span><p id="lastTipText"></p></div>
+    <p class="credit" data-i18n="about.credit">Versión beta.</p>
+  </div>
+
+  <main class="work">
+    <section class="stage" aria-label="Lienzo" data-i18n-aria-label="stage">
+      <div class="stage-bar needs-image">
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <button id="eyeBtn" class="btn icon ghost needs-result" type="button" aria-pressed="false" aria-label="Ver el original" title="Ver el original" data-i18n-aria-label="view.eye" data-i18n-title="view.eye"><svg class="i"><use href="#i-eye" /></svg></button>
+        <button id="linesBtn" class="btn icon ghost needs-result" type="button" aria-pressed="false" aria-label="Líneas de la rejilla" title="Líneas de la rejilla" data-i18n-aria-label="view.grid" data-i18n-title="view.grid"><svg class="i"><use href="#i-grid" /></svg></button>
+        <button id="confBtn" class="btn icon ghost needs-result" type="button" aria-pressed="false" aria-label="Confianza" title="Confianza" data-i18n-aria-label="view.confidence" data-i18n-title="view.confidence"><svg class="i"><use href="#i-bars" /></svg></button>
+        <button id="compareBtn" class="btn ghost needs-result" type="button" aria-pressed="false" title="Comparar original y resultado" data-i18n-title="compare.title"><svg class="i"><use href="#i-compare" /></svg><span class="label" data-i18n="compare">Comparar</span></button>
+      </div>
+
+      <div id="viewport" class="viewport">
+        <div id="empty" class="empty">
+          <svg class="i big"><use href="#i-open" /></svg>
+          <p data-i18n="empty.prompt">Suelta, pega o abre una imagen</p>
+          <p id="emptyNote" class="note bad" role="alert" hidden></p>
+          <div class="row">
+            <button id="emptyOpen" class="btn primary" type="button" data-i18n="open">Abrir</button>
+            <button class="btn" type="button" data-demo="space" data-i18n="empty.demoSpace">Demo: espacio</button>
+            <button class="btn" type="button" data-demo="character" data-i18n="empty.demoCharacter">Demo: personaje</button>
+          </div>
+        </div>
+        <div id="frame" class="frame" hidden>
+          <canvas id="view" aria-label="Result"></canvas>
+          <div id="splitter" class="splitter" role="slider" tabindex="0" aria-label="Divisor entre original y resultado" data-i18n-aria-label="compare.splitter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden><span class="grip"></span></div>
+          <span id="sideLeft" class="side left" hidden>Original</span>
+          <span id="sideRight" class="side right" hidden>Result</span>
+          <span id="badge" class="badge" hidden></span>
+        </div>
+        <div id="zoomCtl" class="zoom" hidden>
+          <span class="zoom-track"><span class="wedge" aria-hidden="true"></span><input id="zoomRange" type="range" min="0" max="1000" step="1" value="0" aria-label="Zoom" data-i18n-aria-label="frame.zoom" /></span>
+          <output id="zoomOut2" for="zoomRange">1×</output>
+        </div>
+        <div id="confLegend" class="conf-legend" role="group" aria-label="Colores de confianza" data-i18n-aria-label="conf.legend" inert>
+          <small>100</small>
+          <button type="button" data-band="3" aria-label="75–100 %"></button>
+          <button type="button" data-band="2" aria-label="50–75 %"></button>
+          <button type="button" data-band="1" aria-label="25–50 %"></button>
+          <button type="button" data-band="0" aria-label="0–25 %"></button>
+          <small>0</small>
+        </div>
+        <div id="busy" class="busy" hidden><span class="spinner" aria-hidden="true"></span><span data-i18n="busy">Procesando…</span></div>
+      </div>
+
+      <div class="tool-row needs-result">
+        <div id="toolSeg" class="tools" role="radiogroup" aria-label="Herramienta" data-i18n-aria-label="tools">
+          <button type="button" role="radio" data-tool="inspect" aria-checked="true" title="Inspeccionar una celda" data-i18n-title="tool.inspect.title"><svg class="i"><use href="#i-inspect" /></svg><span data-i18n="tool.inspect">Inspeccionar</span></button>
+          <button type="button" role="radio" data-tool="paint" aria-checked="false" title="Pintar con el color elegido" data-i18n-title="tool.paint.title"><svg class="i"><use href="#i-paint" /></svg><span data-i18n="tool.paint">Pintar</span><i id="ink" class="ink"></i></button>
+          <button type="button" role="radio" data-tool="erase" aria-checked="false" title="Quitar retoques y protección" data-i18n-title="tool.erase.title"><svg class="i"><use href="#i-erase" /></svg><span data-i18n="tool.erase">Borrar</span></button>
+          <button type="button" role="radio" data-tool="protect" aria-checked="false" title="Proteger: la celda conserva su color" data-i18n-title="tool.protect.title"><svg class="i"><use href="#i-protect" /></svg><span data-i18n="tool.protect">Proteger</span></button>
+          <button type="button" role="radio" data-tool="frame" aria-checked="false" title="Encuadre: mover, escalar y rotar la imagen" data-i18n-title="tool.frame.title"><svg class="i"><use href="#i-frame" /></svg><span data-i18n="tool.frame">Encuadre</span></button>
+        </div>
+        <div id="brushOpts" class="opts" hidden>
+          <div id="brushSeg" class="seg mini" role="radiogroup" aria-label="Tamaño del pincel" data-i18n-aria-label="brush.size">
+            <button type="button" role="radio" data-brush="1" aria-checked="true" title="Brush 1"><i class="dot" style="--d: 4px"></i></button>
+            <button type="button" role="radio" data-brush="3" aria-checked="false" title="Brush 3"><i class="dot" style="--d: 8px"></i></button>
+            <button type="button" role="radio" data-brush="5" aria-checked="false" title="Brush 5"><i class="dot" style="--d: 12px"></i></button>
+            <button type="button" role="radio" data-brush="9" aria-checked="false" title="Brush 9"><i class="dot" style="--d: 16px"></i></button>
+          </div>
+        </div>
+        <div id="frameOpts" class="opts" hidden>
+          <label class="rotation" title="Rotación fina" data-i18n-title="frame.rotationFine">
+            <svg class="i"><use href="#i-rotate" /></svg>
+            <input id="rotation" type="range" min="-45" max="45" step="0.1" value="0" aria-label="Rotación" data-i18n-aria-label="frame.rotation" />
+            <output id="rotationOut">0°</output>
+          </label>
+          <output id="zoomOut" title="Zoom" data-i18n-title="frame.zoom">100 %</output>
+          <button id="frameReset" class="btn ghost" type="button" data-i18n="frame.reset">Restablecer</button>
+          <button id="frameApply" class="btn primary" type="button" data-i18n="frame.apply">Aplicar</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel needs-image" aria-label="Ajustes" data-i18n-aria-label="panel">
+      <section class="sec grid">
+        <h2 id="gridTitle" class="grid-head">
+          <button id="gridBtn" type="button" aria-expanded="false" aria-controls="gridBody">
+            <span data-i18n="grid.title">Grid</span>
+            <small id="gridSummary"></small>
+            <svg class="i chev" aria-hidden="true"><use href="#i-chev" /></svg>
+          </button>
+        </h2>
+        <div id="gridBody" class="grid-body" inert>
+          <div class="grid-inner">
+            <div class="pad" role="group" aria-label="Mover la rejilla media celda" title="Si las celdas caen en los bordes, mueve la rejilla media celda" data-i18n-title="grid.nudge.title" data-i18n-aria-label="grid.nudge.aria">
+              <button type="button" class="up" data-nudge="0,-1" aria-label="Media celda arriba" data-i18n-aria-label="grid.nudge.upAria"><svg class="i"><use href="#i-chev" /></svg></button>
+              <button type="button" class="left" data-nudge="-1,0" aria-label="Media celda a la izquierda" data-i18n-aria-label="grid.nudge.leftAria"><svg class="i"><use href="#i-chev" /></svg></button>
+              <button id="nudgeReset" type="button" class="center" aria-label="Volver a la posición detectada" title="Volver a la posición detectada" data-i18n-aria-label="grid.nudge.reset" data-i18n-title="grid.nudge.reset"><i></i></button>
+              <button type="button" class="right" data-nudge="1,0" aria-label="Media celda a la derecha" data-i18n-aria-label="grid.nudge.rightAria"><svg class="i"><use href="#i-chev" /></svg></button>
+              <button type="button" class="down" data-nudge="0,1" aria-label="Media celda abajo" data-i18n-aria-label="grid.nudge.downAria"><svg class="i"><use href="#i-chev" /></svg></button>
+            </div>
+            <div class="grid-controls">
+              <div class="grid-row">
+                <input id="colsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Columnas" title="Columnas" data-i18n-title="grid.cols" data-i18n-aria-label="grid.cols" />
+                <button id="ratioLock" class="btn icon ghost" type="button" aria-pressed="true" aria-label="Mantener proporción" title="Mantener proporción" data-i18n-title="grid.lock" data-i18n-aria-label="grid.lock"><svg class="i"><use href="#i-link" /></svg></button>
+                <input id="rowsInput" type="number" min="1" max="1024" step="1" inputmode="numeric" aria-label="Filas" title="Filas" data-i18n-title="grid.rows" data-i18n-aria-label="grid.rows" />
+              </div>
+              <div class="grid-row">
+                <button id="detectBtn" class="btn" type="button" title="Volver a detectar el grid" data-i18n-title="grid.detect.title"><svg class="i"><use href="#i-detect" /></svg><span class="label" data-i18n="grid.detect">Detectar</span></button>
+                <div class="fine-seg" role="group" aria-label="Subdividir celdas" title="×2: cada celda en 2 × 2. ×4: mantén 3 s (experimental)" data-i18n-aria-label="grid.fine" data-i18n-title="grid.fine.title">
+                  <button id="fine2" class="btn" type="button" aria-pressed="false">×2</button>
+                  <button id="fine4" class="btn" type="button" aria-pressed="false">×4</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p id="gridNote" class="note" hidden></p>
+      </section>
+
+      <section id="cellSec" class="sec" aria-labelledby="cellTitle" hidden>
+        <div class="sec-head">
+          <h2 id="cellTitle"><span data-i18n="cell.title">Celda</span> <small id="cellPos"></small></h2>
+          <button id="cellClose" class="btn icon ghost" type="button" aria-label="Cerrar celda" title="Cerrar" data-i18n-title="close" data-i18n-aria-label="cell.close"><svg class="i"><use href="#i-close" /></svg></button>
+        </div>
+        <div class="chain">
+          <figure><i id="cellColor" class="chip"></i><figcaption data-i18n="cell.color">Color</figcaption></figure>
+          <span class="arrow" aria-hidden="true">→</span>
+          <figure><i id="cellSelf" class="chip"></i><figcaption data-i18n="step.self">Propio</figcaption></figure>
+          <span class="arrow" aria-hidden="true">→</span>
+          <figure><i id="cellFinal" class="chip"></i><figcaption data-i18n="step.final">Final</figcaption></figure>
+        </div>
+        <p id="cellToken" class="token-name"></p>
+        <div class="meter" title="Confianza del voto" data-i18n-title="cell.confidence.title">
+          <span data-i18n="view.confidence">Confianza</span>
+          <span class="track"><i id="cellConfBar"></i></span>
+          <output id="cellConf"></output>
+        </div>
+        <p id="cellFlags" class="flags" hidden></p>
+        <div class="candidates-head"><span data-i18n="cell.candidates">Candidatos</span><button id="cellReset" class="btn ghost small" type="button" hidden data-i18n="cell.reset">Quitar retoque</button></div>
+        <div id="cellCandidates" class="candidates" role="group" aria-label="Candidatos: elige uno para fijarlo" data-i18n-aria-label="cell.candidates.aria"></div>
+        <details class="fold">
+          <summary data-i18n="cell.votes">Voto por capas</summary>
+          <div id="cellVotes" class="votes"></div>
+        </details>
+      </section>
+
+      <section id="colorSec" class="sec needs-result" aria-labelledby="colorTitle">
+        <div class="sec-head">
+          <h2 id="colorTitle"><span data-i18n="colors.title">Colores</span> <span id="colorCount" class="count"></span></h2>
+          <button id="paletteAdvancedBtn" class="btn ghost small" type="button" aria-pressed="false" title="Agrupar la paleta por familias, con niveles y un slider para reducir cada familia" data-i18n-title="colors.families.title" data-i18n="colors.families">Familias</button>
+          <button id="addColorBtn" class="btn icon ghost" type="button" aria-label="Añadir color" title="Añadir color" data-i18n-title="colors.add" data-i18n-aria-label="colors.add"><svg class="i"><use href="#i-plus" /></svg></button>
+          <button id="colorMenuBtn" class="btn icon ghost" type="button" popovertarget="colorMenu" aria-label="Opciones de la paleta" title="Opciones de la paleta" data-i18n-title="colors.menu" data-i18n-aria-label="colors.menu"><svg class="i"><use href="#i-more" /></svg></button>
+        </div>
+        <div class="levels">
+          <div class="levels-head">
+            <span title="Lo que queda bajo el punto negro sale negro puro; sobre el blanco, blanco puro. Más al centro, más contraste." data-i18n-title="levels.title" data-i18n="levels">Niveles</span>
+            <div id="levelsTarget" class="seg mini" role="radiogroup" aria-label="Aplicar los niveles en" data-i18n-aria-label="levels.target">
+              <button type="button" role="radio" data-target="image" aria-checked="true" title="Sobre los colores de las celdas, antes de sacar la paleta" data-i18n-title="levels.image.title" data-i18n="levels.image">Imagen</button>
+              <button type="button" role="radio" data-target="palette" aria-checked="false" title="Sobre la paleta ya sacada" data-i18n-title="levels.palette.title" data-i18n="levels.palette">Paleta</button>
+            </div>
+          </div>
+          <div id="levelsTrack" class="levels-track">
+            <i id="levelsCutBlack" class="cut black"></i><i id="levelsCutWhite" class="cut white"></i>
+            <input id="levelBlack" type="range" min="0" max="255" step="1" aria-label="Punto negro" data-i18n-aria-label="levels.black" />
+            <input id="levelWhite" type="range" min="0" max="255" step="1" aria-label="Punto blanco" data-i18n-aria-label="levels.white" />
+          </div>
+          <div class="levels-values"><output id="levelBlackOut"></output><button id="levelsReset" class="btn ghost small" type="button" data-i18n="levels.reset">Por defecto</button><output id="levelWhiteOut"></output></div>
+        </div>
+        <label class="amount">
+          <span data-i18n="colors.less">Menos</span>
+          <input id="amount" type="range" min="0" max="99" step="1" aria-label="Cantidad de colores" data-i18n-aria-label="colors.amount" />
+          <span data-i18n="colors.more">Más</span>
+        </label>
+        <div id="swatches" class="swatches" role="listbox" aria-label="Paleta" data-i18n-aria-label="levels.palette"></div>
+      </section>
+
+      <details id="advanced" class="sec fold needs-result">
+        <summary data-i18n="adv">Avanzado</summary>
+        <div class="adv">
+          <fieldset class="toggles">
+            <legend data-i18n="adv.layers">Capas</legend>
+            <label><input type="checkbox" data-setting="enableCardinal" /> <span data-i18n="adv.bonus">Bonus</span></label>
+            <label><input type="checkbox" data-setting="enableChain" /> <span data-i18n="adv.chain">Cadena</span></label>
+            <label><input type="checkbox" data-setting="enableDiagonal" /> <span data-i18n="adv.diagonal">Diagonal</span></label>
+          </fieldset>
+          <fieldset class="toggles">
+            <legend data-i18n="adv.guards">Guardas</legend>
+            <label><input type="checkbox" data-setting="enableTopologyGuard" /> <span data-i18n="adv.lines">Líneas</span></label>
+            <label><input type="checkbox" data-setting="enableAccentGuard" /> <span data-i18n="adv.accents">Acentos</span></label>
+          </fieldset>
+          <fieldset class="toggles">
+            <legend data-i18n="adv.preVote">Antes del voto</legend>
+            <label><input type="checkbox" data-setting="enableRealign" /> <span data-i18n="adv.realign">Reacomodo 0.5×</span></label>
+            <label><input type="checkbox" data-setting="enableHueSupport" /> <span data-i18n="adv.hue">Respaldo de tono</span></label>
+          </fieldset>
+          <fieldset class="weights">
+            <legend data-i18n="adv.weights">Pesos del voto</legend>
+            <label><span data-i18n="adv.w.self">Self</span><input type="number" min="0" max="100" data-setting="selfWeight" /></label>
+            <label><span data-i18n="adv.w.bonus">Bonus</span><input type="number" min="0" max="100" data-setting="bonusWeight" /></label>
+            <label><span data-i18n="adv.w.chain">Cadena</span><input type="number" min="0" max="100" data-setting="chainWeight" /></label>
+            <label><span data-i18n="adv.w.diagonal">Diag.</span><input type="number" min="0" max="100" data-setting="diagonalWeight" /></label>
+            <label><span data-i18n="adv.w.diagonalRef">Ref. diag.</span><input type="number" min="0" max="100" data-setting="diagonalReinforcement" /></label>
+          </fieldset>
+          <div class="process">
+            <span data-i18n="adv.process">Proceso</span>
+            <button id="playBtn" class="btn icon ghost" type="button" aria-label="Ver el proceso paso a paso" title="Ver el proceso" data-i18n-title="adv.play" data-i18n-aria-label="adv.play.aria"><svg class="i"><use href="#i-play" /></svg></button>
+            <input id="processStep" type="range" min="0" max="5" step="1" value="5" aria-label="Paso del proceso" data-i18n-aria-label="adv.step" />
+            <output id="processOut">Final</output>
+          </div>
+          <div class="adv-actions">
+            <button id="resetWeights" class="btn ghost small" type="button" data-i18n="adv.resetWeights">Pesos por defecto</button>
+            <button id="clearEdits" class="btn ghost small" type="button" data-i18n="adv.clearEdits">Quitar todos los retoques</button>
+          </div>
+        </div>
+      </details>
+    </aside>
+  </main>
+
+  <!-- Landing: explica la app al bajar. Chispa narra los pasos y recibe pedidos en lenguaje natural. -->
+  <div class="landing" id="landing">
+    <section class="land-block" aria-labelledby="landTitle">
+      <h2 id="landTitle" class="land-h" data-i18n="land.title">Mejora tu pixel art y crea assets para tus juegos</h2>
+      <p class="land-lead" data-i18n="land.lead">Pixel Forge arregla el pixel art falso (el que hacen las IA, el que se escaló mal o el que pasó por JPEG) y lo deja limpio y ligero para tu juego. Todo pasa en tu navegador: gratis y local.</p>
+      <div class="land-demo">
+        <figure class="land-figure" data-step="0">
+          <img class="src" src="../landing/space.webp" width="640" height="640" loading="lazy" alt="Escena espacial original, suave y con degradados" data-i18n-alt="land.alt.source" />
+          <span class="land-grid" aria-hidden="true"></span>
+          <img class="px" src="../landing/space-pixel.png" width="217" height="218" loading="lazy" alt="La misma escena en pixel art: 217 × 218 celdas y 51 colores" data-i18n-alt="land.alt.pixel" />
+          <figcaption id="landTag" class="land-tag" data-i18n="land.step0.tag">Original · 1254 × 1254 · miles de colores</figcaption>
+        </figure>
+        <div class="land-side">
+          <div class="land-say">
+            <canvas class="chispa big" width="12" height="14" aria-hidden="true"></canvas>
+            <div class="land-bubble" aria-live="polite">
+              <p id="landSayTitle" class="land-say-title" data-i18n="land.step0.title">Primero miro tu imagen</p>
+              <p id="landSayLine" data-i18n="land.step0.line">Parece pixel art, pero cada «pixel» mide distinto y los bordes están borrosos.</p>
+            </div>
+          </div>
+          <div id="landSteps" class="land-steps" role="group" aria-label="Pasos de la conversión" data-i18n-aria-label="land.steps">
+            <button type="button" data-step="0" aria-pressed="true" data-i18n="land.step0">Tu imagen</button>
+            <button type="button" data-step="1" aria-pressed="false" data-i18n="land.step1">La rejilla</button>
+            <button type="button" data-step="2" aria-pressed="false" data-i18n="land.step2">El resultado</button>
+          </div>
+          <div class="land-palette" role="img" aria-label="Algunos de los 51 colores del resultado" data-i18n-aria-label="land.palette">
+            <span style="background:#01011a"></span><span style="background:#010e52"></span><span style="background:#002f89"></span><span style="background:#0047b2"></span><span style="background:#1548ea"></span><span style="background:#038ff4"></span><span style="background:#06cffc"></span><span style="background:#412eb5"></span><span style="background:#6e219c"></span><span style="background:#a2359b"></span><span style="background:#3b2845"></span><span style="background:#5c485d"></span><span style="background:#941a14"></span><span style="background:#f73902"></span><span style="background:#fb8302"></span><span style="background:#febb0e"></span><span style="background:#fedb2d"></span><span style="background:#fdfdfc"></span>
+          </div>
+          <p class="land-note" data-i18n="land.weight">Original 2,5 MB · resultado 65 KB, 97,4 % menos.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="land-block" aria-labelledby="landFaq">
+      <h2 id="landFaq" class="land-h2" data-i18n="land.faq">Le preguntaron a Chispa</h2>
+      <div class="land-chat">
+        <p class="ask" data-i18n="land.q1">¿Sirve para arreglar pixel art hecho con IA?</p>
+        <div class="reply"><canvas class="chispa" width="12" height="14" aria-hidden="true"></canvas><p data-i18n="land.a1">Para eso nací. Las IA dibujan pixeles de tamaños distintos y mezclan colores; yo encuentro la rejilla real y dejo un color por celda.</p></div>
+        <p class="ask" data-i18n="land.q2">¿Mis imágenes se suben a algún lado?</p>
+        <div class="reply"><canvas class="chispa" width="12" height="14" aria-hidden="true"></canvas><p data-i18n="land.a2">No. Trabajo dentro de tu navegador, incluso sin conexión. Tu imagen nunca sale de tu dispositivo.</p></div>
+        <p class="ask" data-i18n="land.q3">¿Qué abre y qué exporta? ¿Cuánto cuesta?</p>
+        <div class="reply"><canvas class="chispa" width="12" height="14" aria-hidden="true"></canvas><p data-i18n="land.a3">Abro PNG, JPEG, WebP y GIF, y exporto PNG a 1× o ampliado sin suavizar. Es gratis y de código abierto, licencia MIT.</p></div>
+      </div>
+    </section>
+
+    <section class="land-block" aria-labelledby="landWish">
+      <div class="land-wish">
+        <div class="land-wish-copy">
+          <h2 id="landWish" class="land-h2" data-i18n="land.wish">Dile a Chispa qué quieres</h2>
+          <p data-i18n="land.wish.lead">Sin código. Escribe la idea como se la contarías a alguien y se envía como prompt request; los agentes de Pixel Forge la convierten en código.</p>
+        </div>
+        <div class="land-wish-form">
+          <label for="wishText" data-i18n="land.wish.label">Tu idea</label>
+          <textarea id="wishText" rows="4" maxlength="2000" placeholder="Me gustaría exportar la paleta como archivo .gpl para usarla en mi editor" data-i18n-placeholder="land.wish.placeholder"></textarea>
+          <div class="land-wish-send">
+            <a id="wishSend" class="land-btn" href="https://github.com/Fologan/pixelforge/issues/new?template=prompt-request.yml" target="_blank" rel="noopener" data-i18n="land.wish.send">Enviar a la forja</a>
+            <span data-i18n="land.wish.note">Se abre GitHub con tu idea ya escrita.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="land-foot">
+      <span data-i18n="land.foot">Pixel Forge (beta) · código abierto, licencia MIT</span>
+      <a href="https://github.com/Fologan/pixelforge">github.com/Fologan/pixelforge</a>
+    </footer>
+  </div>
+
+  <div id="colorMenu" class="menu" popover>
+    <button type="button" class="menu-item" data-palette="remove" data-i18n="palette.remove">Quitar el elegido</button>
+    <button type="button" class="menu-item" data-palette="restore" data-i18n="palette.restore">Restaurar quitados</button>
+    <button type="button" class="menu-item" data-palette="import" data-i18n="palette.import">Importar paleta…</button>
+    <button type="button" class="menu-item" data-palette="export" data-i18n="palette.export">Exportar .hex</button>
+  </div>
+  <input id="colorPicker" class="offscreen" type="color" value="#101820" tabindex="-1" aria-hidden="true" />
+  <input id="paletteFile" type="file" accept=".hex,.txt,.gpl,.json" hidden />
+  <div id="dropHint" class="drop-hint" hidden data-i18n="drop">Suelta la imagen</div>
+
+  <script src="../i18n.js"></script>
+  <script src="../core.js"></script>
+  <script src="../grid.js"></script>
+  <script src="../app.js"></script>
+</body>
+</html>
