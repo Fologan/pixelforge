@@ -1280,6 +1280,8 @@ struct Candidate {
     uw: f64,
     uh: f64,
     score: f64,
+    // El paso ganó por los bordes (o tomó el del otro eje por eso): ver aligned_rival.
+    by_edges: bool,
 }
 
 // |ln(a / b)| < tol, como en grid.js. El cociente se descarta antes contra exp(±tol)
@@ -1378,6 +1380,7 @@ fn rank_candidates(
                 uw: 0.0,
                 uh: 0.0,
                 score: 0.0,
+                by_edges: false,
             };
             for (k, f) in features.iter().enumerate() {
                 (c.snr[k], c.fund[k]) = near(&f.scan, step);
@@ -1434,6 +1437,100 @@ struct Axis {
     length: usize,
     lines: usize,
     candidates: Vec<Candidate>,
+    peaks: Vec<f64>,
+}
+
+// ---- Alineación con los bordes (igual que grid.js) ----
+// Un paso equivocado que no es múltiplo ni divisor entero del correcto parte celdas
+// reales: muchos bordes caen lejos de sus cortes. Bordes: máximos locales del perfil de
+// |Δ| de todos los canales y líneas, con al menos el 15 % del mayor; todos cuentan igual.
+const ALIGN_PEAK: f64 = 0.15;
+const ALIGN_MIN_STEP: f64 = 6.0;
+const ALIGN_MIN: f64 = 0.9;
+const ALIGN_GAIN: f64 = 0.15;
+const ALIGN_TIE: f64 = 0.03;
+
+fn edge_peaks(channels: &Channels, length: usize, lines: usize) -> Vec<f64> {
+    let sum = band_profiles(channels, length, lines, lines, 1).swap_remove(0);
+    let n = sum.len();
+    let max = sum.iter().cloned().fold(0.0, f64::max);
+    let mut peaks = Vec::new();
+    for x in 0..n {
+        let v = sum[x];
+        if v >= ALIGN_PEAK * max && v > 0.0 && (x == 0 || v >= sum[x - 1]) && (x == n - 1 || v > sum[x + 1]) {
+            peaks.push((x + 1) as f64);
+        }
+    }
+    peaks
+}
+
+// Fracción de los bordes a ≤ 1 px de una rejilla uniforme, con el mejor paso a ±3 % y la
+// mejor fase (la de algún borde).
+fn edge_alignment(peaks: &[f64], step: f64) -> f64 {
+    let n = peaks.len();
+    if n < 3 {
+        return 0.0;
+    }
+    let mut ph = vec![0f64; n];
+    let mut ext = vec![0f64; 3 * n];
+    let mut best = 0usize;
+    for k in -15i32..=15 {
+        let st = step * (1.0 + 0.002 * k as f64);
+        for i in 0..n {
+            ph[i] = peaks[i] % st;
+        }
+        ph.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        for i in 0..n {
+            ext[i] = ph[i] - st;
+            ext[n + i] = ph[i];
+            ext[2 * n + i] = ph[i] + st;
+        }
+        let (mut lo, mut hi) = (0usize, 0usize);
+        for i in n..2 * n {
+            while ext[lo] < ext[i] - 1.0 - 1e-9 {
+                lo += 1;
+            }
+            if hi < i {
+                hi = i;
+            }
+            while hi + 1 < 3 * n && ext[hi + 1] <= ext[i] + 1.0 + 1e-9 {
+                hi += 1;
+            }
+            best = best.max(n.min(hi - lo + 1));
+        }
+    }
+    best as f64 / n as f64
+}
+
+fn integer_ratio(a: f64, b: f64) -> bool {
+    let q = max(a, b) / min(a, b);
+    (q - q.round()).abs() < 0.12
+}
+
+// Índice del candidato que explica casi todos los bordes cuando el elegido (el primero)
+// deja fuera muchos y está en razón no entera con él; entre los que los explican igual
+// de bien, el más grueso.
+fn aligned_rival(cands: &[Candidate], peaks: &[f64]) -> Option<usize> {
+    let pick = &cands[0];
+    let a0 = edge_alignment(peaks, pick.step);
+    let mut rivals: Vec<(usize, f64)> = Vec::new();
+    for (i, c) in cands.iter().enumerate().skip(1) {
+        if c.step < ALIGN_MIN_STEP || c.step < pick.step / 2.0 || integer_ratio(c.step, pick.step) {
+            continue;
+        }
+        let a = edge_alignment(peaks, c.step);
+        if a >= ALIGN_MIN && a >= a0 + ALIGN_GAIN {
+            rivals.push((i, a));
+        }
+    }
+    let top = rivals.iter().map(|r| r.1).fold(f64::NEG_INFINITY, f64::max);
+    let mut best: Option<usize> = None;
+    for &(i, a) in &rivals {
+        if a >= top - ALIGN_TIE && best.is_none_or(|b| cands[i].step > cands[b].step) {
+            best = Some(i);
+        }
+    }
+    best
 }
 
 fn analyze_axis(sources: [(&Channels, usize); 3], length: usize, lines: usize, sat: &Sat, axis_x: bool, notched: bool) -> Axis {
@@ -1456,8 +1553,15 @@ fn analyze_axis(sources: [(&Channels, usize); 3], length: usize, lines: usize, s
         })
         .collect();
     let luma = &sources[0].0[0];
-    let candidates = rank_candidates(&features, sat, axis_x, length, luma, lines, notched, max(0.02, 0.7 * ratio.ln()));
-    Axis { features, length, lines, candidates }
+    let mut candidates = rank_candidates(&features, sat, axis_x, length, luma, lines, notched, max(0.02, 0.7 * ratio.ln()));
+    let peaks = edge_peaks(sources[0].0, length, lines);
+    if let Some(i) = aligned_rival(&candidates, &peaks) {
+        // Pasa a encabezar el ranking con la ventaja que tenía el primero sobre el segundo.
+        candidates[i].by_edges = true;
+        candidates[i].score = candidates[0].score + max(2.0, candidates[0].score - candidates[1].score);
+        candidates.sort_by(|a, b| cmp_asc(b.score, a.score));
+    }
+    Axis { features, length, lines, candidates, peaks }
 }
 
 // Elección conjunta de los dos ejes: los pixeles suelen ser cuadrados, así que un par
@@ -1526,7 +1630,33 @@ pub fn detect_grid(rgba: &[u8], width: usize, height: usize) -> Grid {
     let ax = analyze_axis([(&channels, 1), (&channels, 2), (&quantized, 1)], width, height, &sat, true, notched);
     let yq = transpose(&quantized, width, height);
     let ay = analyze_axis([(&y_channels, 1), (&y_channels, 2), (&yq, 1)], height, width, &sat, false, notched);
-    let (bi, bj, prob_x, prob_y) = joint_pick(&ax.candidates, &ay.candidates, 2.0);
+    let (mut bi, mut bj, mut prob_x, mut prob_y) = joint_pick(&ax.candidates, &ay.candidates, 2.0);
+    // Si un eje cambió de paso por los bordes, el otro toma un paso parecido (celdas
+    // cuadradas) cuando explica sus bordes igual de bien que el suyo; hereda la confianza.
+    let square_to = |fixed: f64, a: &Axis, pick: usize| -> Option<usize> {
+        if (fixed / a.candidates[pick].step).ln().abs() < 0.1 {
+            return None;
+        }
+        let own = edge_alignment(&a.peaks, a.candidates[pick].step);
+        let mut best: Option<usize> = None;
+        for (i, c) in a.candidates.iter().enumerate() {
+            if (c.step / fixed).ln().abs() < 0.06 && edge_alignment(&a.peaks, c.step) >= own - ALIGN_TIE && best.is_none_or(|b| c.score > a.candidates[b].score) {
+                best = Some(i);
+            }
+        }
+        best
+    };
+    if ax.candidates[bi].by_edges && !ay.candidates[bj].by_edges {
+        if let Some(j) = square_to(ax.candidates[bi].step, &ay, bj) {
+            bj = j;
+            prob_y = prob_x;
+        }
+    } else if ay.candidates[bj].by_edges && !ax.candidates[bi].by_edges {
+        if let Some(i) = square_to(ay.candidates[bj].step, &ax, bi) {
+            bi = i;
+            prob_x = prob_y;
+        }
+    }
     let finish = |a: &Axis, luma: &[f32], step: f64| count_axis(&a.features, luma, a.length, a.lines, step);
     let mut cx = finish(&ax, &channels[0], ax.candidates[bi].step);
     let mut cy = finish(&ay, &y_channels[0], ay.candidates[bj].step);

@@ -248,3 +248,21 @@ test('celdas más de tres veces más largas que anchas se igualan al paso del ej
   assert.ok(g.squared);
   assert.ok(Math.abs(Math.log(g.stepX / g.stepY)) < Math.log(1.1), `celdas de ${g.stepX} × ${g.stepY}`);
 });
+
+test('una fila desplazada media casilla: se elige la rejilla que explica todos los bordes', () => {
+  // Tablero de casillas de 80 px con la tercera fila corrida 60 px: los bordes de las demás
+  // filas caben en una rejilla de 80 (o de 26,7), pero los de esa fila solo en una de 20.
+  const W = 640, H = 640, rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+  const black = (x0, y0) => { for (let y = y0; y < y0 + 80; y++) for (let x = x0; x < x0 + 80; x++) rgba.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 3); };
+  for (const [x, y] of [[200, 120], [360, 120], [120, 200], [280, 200], [440, 200], [180, 280], [360, 280], [120, 360], [280, 360], [440, 360], [200, 440], [360, 440]]) black(x, y);
+  const before = detectGrid(rgba, W, H, { align: false });
+  assert.notEqual(before.cols, 32, 'el caso ya no reproduce el fallo');
+  const g = detectGrid(rgba, W, H);
+  assert.equal(g.cols, 32);
+  assert.equal(g.rows, 32);
+  const r = reconstruct(rgba, W, H, g.cols, g.rows);
+  for (let y = 0; y < H; y += 7) for (let x = 0; x < W; x += 7) {
+    const i = (Math.floor(y / 20) * 32 + Math.floor(x / 20)) * 4;
+    assert.equal(r.rgba[i], rgba[(y * W + x) * 4], `pixel (${x}, ${y})`);
+  }
+});

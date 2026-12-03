@@ -855,7 +855,70 @@ const PixelForgeGrid = (() => {
     return cands.sort((a, b) => b.score - a.score);
   }
 
-  function analyzeAxis(sources, length, lines, sat, axisName, notched) {
+  // ---- Alineación con los bordes ----
+  // Un paso equivocado que no es múltiplo ni divisor entero del correcto (13,3 frente a
+  // 20, o 26,7 frente a 20) parte celdas reales: muchos bordes de la imagen caen lejos de
+  // sus cortes. Pasa con degradados suaves bajo JPEG (los bloques de 8 px y las celdas
+  // forman patrones de 40 px y sus divisores) y con filas desplazadas.
+  // Bordes: máximos locales del perfil de |Δ| de todos los canales y líneas (sin quitar la
+  // retícula JPEG, que deformaría los bordes reales), con al menos el 15 % del mayor. Todos
+  // cuentan igual: un borde débil (una sola fila desplazada) también es un borde real.
+  function edgePeaks(channels, length, lines) {
+    const sum = bandProfiles(channels, length, lines, lines, 1)[0], n = sum.length;
+    let max = 0;
+    for (let x = 0; x < n; x++) if (sum[x] > max) max = sum[x];
+    const peaks = [];
+    for (let x = 0; x < n; x++) {
+      const v = sum[x];
+      if (v >= ALIGN_PEAK * max && v > 0 && (x === 0 || v >= sum[x - 1]) && (x === n - 1 || v > sum[x + 1])) peaks.push(x + 1);
+    }
+    return peaks;
+  }
+  // Fracción de los bordes que cae a ≤ 1 px de una rejilla uniforme, con el mejor paso a
+  // ±3 % y la mejor fase (la de algún borde): con las posiciones dentro de la celda
+  // ordenadas, cuántas caen a ≤ 1 px (en círculo) de cada una.
+  function edgeAlignment(peaks, step) {
+    const n = peaks.length;
+    if (n < 3) return 0;
+    const ph = new Float64Array(n), ext = new Float64Array(3 * n);
+    let best = 0;
+    for (let k = -15; k <= 15; k++) {
+      const st = step * (1 + 0.002 * k);
+      for (let i = 0; i < n; i++) ph[i] = peaks[i] % st;
+      ph.sort();
+      for (let i = 0; i < n; i++) { ext[i] = ph[i] - st; ext[n + i] = ph[i]; ext[2 * n + i] = ph[i] + st; }
+      for (let i = n, lo = 0, hi = 0; i < 2 * n; i++) {
+        while (ext[lo] < ext[i] - 1 - 1e-9) lo++;
+        if (hi < i) hi = i;
+        while (hi + 1 < 3 * n && ext[hi + 1] <= ext[i] + 1 + 1e-9) hi++;
+        const c = Math.min(n, hi - lo + 1);
+        if (c > best) best = c;
+      }
+    }
+    return best / n;
+  }
+  // Si la rejilla elegida deja fuera muchos bordes y otro candidato, en razón no entera
+  // con ella, los explica casi todos, gana ese candidato (el más grueso entre los que
+  // los explican igual de bien). Devuelve el candidato o null.
+  const ALIGN_PEAK = 0.15, ALIGN_MIN_STEP = 6, ALIGN_MIN = 0.9, ALIGN_GAIN = 0.15, ALIGN_TIE = 0.03;
+  const integerRatio = (a, b) => { const q = Math.max(a, b) / Math.min(a, b); return Math.abs(q - Math.round(q)) < 0.12; };
+  function alignedRival(cands, peaks, pick) {
+    const a0 = edgeAlignment(peaks, pick.step);
+    pick.align = a0;
+    let rivals = [];
+    for (const c of cands) {
+      // Con pasos de menos de 6 px cualquier borde cae cerca de un corte: no dicen nada.
+      if (c === pick || c.step < ALIGN_MIN_STEP || c.step < pick.step / 2 || integerRatio(c.step, pick.step)) continue;
+      c.align = edgeAlignment(peaks, c.step);
+      if (c.align >= ALIGN_MIN && c.align >= a0 + ALIGN_GAIN) rivals.push(c);
+    }
+    if (!rivals.length) return null;
+    const top = Math.max(...rivals.map(c => c.align));
+    rivals = rivals.filter(c => c.align >= top - ALIGN_TIE);
+    return rivals.reduce((a, b) => (b.step > a.step ? b : a));
+  }
+
+  function analyzeAxis(sources, length, lines, sat, axisName, notched, options = {}) {
     // Como mucho 8 bandas de líneas (de 8 líneas como mínimo): acota el coste en imágenes grandes.
     const bandHeight = Math.max(8, Math.ceil(lines / 8));
     const ratio = 1.03;
@@ -870,7 +933,21 @@ const PixelForgeGrid = (() => {
     });
     const luma = sources[0].channels[0];
     const candidates = rankCandidates(features, sat, axisName, length, luma, lines, notched, Math.max(0.02, 0.7 * Math.log(ratio)));
-    return { features, luma, length, lines, candidates };
+    const peaks = edgePeaks(sources[0].channels, length, lines);
+    if (options.align !== false) {
+      const rival = alignedRival(candidates, peaks, candidates[0]);
+      if (rival) {
+        // Pasa a encabezar el ranking con la ventaja que tenía el primero sobre el segundo.
+        rival.src += ' · bordes';
+        rival.score = candidates[0].score + Math.max(2, candidates[0].score - candidates[1].score);
+        const top = rival.score;
+        let z = 0;
+        for (const c of candidates) z += Math.exp(c.score - top);
+        for (const c of candidates) c.prob = Math.exp(c.score - top) / z;
+        candidates.sort((a, b) => b.score - a.score);
+      }
+    }
+    return { features, luma, length, lines, candidates, peaks };
   }
 
   // Conteo del eje con el candidato elegido.
@@ -939,9 +1016,26 @@ const PixelForgeGrid = (() => {
     // Bloques JPEG: exceso de bordes en las fronteras de 8 px en los dos ejes (son 2D).
     const jx = jpegBlockiness(channels[0], width, height), jy = jpegBlockiness(yChannels[0], height, width);
     const notched = Math.min(jx, jy) > 0.12 && Math.max(jx, jy) < 4 && options.notch !== false;
-    const ax = analyzeAxis(sourcesFor(channels, quantized), width, height, sat, 'x', notched);
-    const ay = analyzeAxis(sourcesFor(yChannels, transpose(quantized, width, height)), height, width, sat, 'y', notched);
-    const [pickX, pickY] = options.joint === false ? [ax.candidates[0], ay.candidates[0]] : jointPick(ax.candidates, ay.candidates);
+    const ax = analyzeAxis(sourcesFor(channels, quantized), width, height, sat, 'x', notched, options);
+    const ay = analyzeAxis(sourcesFor(yChannels, transpose(quantized, width, height)), height, width, sat, 'y', notched, options);
+    let [pickX, pickY] = options.joint === false ? [ax.candidates[0], ay.candidates[0]] : jointPick(ax.candidates, ay.candidates);
+    // Si un eje cambió de paso por los bordes, el otro toma un paso parecido (celdas
+    // cuadradas) cuando explica sus bordes igual de bien que el suyo.
+    if (options.align !== false && options.joint !== false) {
+      const squareTo = (fixed, a, pick) => {
+        if (Math.abs(Math.log(fixed.step / pick.step)) < 0.1) return pick;
+        const own = edgeAlignment(a.peaks, pick.step);
+        const alt = a.candidates.filter(c => Math.abs(Math.log(c.step / fixed.step)) < 0.06 && edgeAlignment(a.peaks, c.step) >= own - ALIGN_TIE);
+        if (!alt.length) return pick;
+        // La decisión la tomaron los bordes del otro eje: hereda su confianza.
+        const next = alt.reduce((p, c) => (c.score > p.score ? c : p));
+        next.src += ' · cuadrada';
+        next.jointProb = fixed.jointProb ?? fixed.prob;
+        return next;
+      };
+      if (pickX.src.endsWith(' · bordes') && !pickY.src.endsWith(' · bordes')) pickY = squareTo(pickX, ay, pickY);
+      else if (pickY.src.endsWith(' · bordes') && !pickX.src.endsWith(' · bordes')) pickX = squareTo(pickY, ax, pickX);
+    }
     let axes = { x: finishAxis(ax, pickX, options), y: finishAxis(ay, pickY, options) };
     const confX = axisConfidence(axes.x), confY = axisConfidence(axes.y);
     const confidence = round(Math.min(confX, confY), 3);
